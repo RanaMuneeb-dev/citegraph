@@ -45,14 +45,11 @@ export const ContradictionMatrixView: React.FC<ContradictionMatrixViewProps> = (
     <div className="flex-1 min-w-0 h-full overflow-y-auto bg-[#09090B] p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header & KPI Strip */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
-          <div>
-            <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-wider text-[#A1A1AA] mb-1">
-              <GitCompare className="h-3.5 w-3.5 text-[#3B82F6]" strokeWidth={1.5} />
-              <span>Relate Cross-Paper Claim Matrix</span>
-            </div>
-            <h1 className="text-[20px] font-semibold tracking-tight text-[#FAFAFA]">
-              Scientific Claim Alignment & Contradictions
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/[0.08] pb-4">
+          <div className="flex items-center gap-2.5">
+            <GitCompare className="h-4 w-4 text-[#3B82F6]" strokeWidth={1.5} />
+            <h1 className="text-[18px] font-semibold tracking-tight text-[#FAFAFA]">
+              Claim Matrix
             </h1>
           </div>
 
@@ -68,7 +65,7 @@ export const ContradictionMatrixView: React.FC<ContradictionMatrixViewProps> = (
                     : 'text-[#A1A1AA] hover:text-[#FAFAFA] border border-transparent'
                 }`}
               >
-                {tab === 'all' ? 'All Links' : tab === 'CONTRADICTS' ? 'Contradictions' : 'Supports'}
+                {tab === 'all' ? 'All' : tab === 'CONTRADICTS' ? 'Contradictions' : 'Supports'}
               </button>
             ))}
           </div>
@@ -76,27 +73,27 @@ export const ContradictionMatrixView: React.FC<ContradictionMatrixViewProps> = (
 
         {/* Metrics Row */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] p-3.5">
-            <div className="text-[11px] text-[#A1A1AA]">Indexed Papers</div>
-            <div className="mt-1 font-mono text-[22px] font-semibold text-[#FAFAFA] tabular-nums">
+          <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] p-3">
+            <div className="text-[11px] text-[#A1A1AA]">Papers</div>
+            <div className="mt-1 font-mono text-[20px] font-semibold text-[#FAFAFA] tabular-nums">
               {stats.documentCount}
             </div>
           </div>
-          <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] p-3.5">
-            <div className="text-[11px] text-[#A1A1AA]">Atomic Claims</div>
-            <div className="mt-1 font-mono text-[22px] font-semibold text-[#60A5FA] tabular-nums">
+          <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] p-3">
+            <div className="text-[11px] text-[#A1A1AA]">Claims</div>
+            <div className="mt-1 font-mono text-[20px] font-semibold text-[#60A5FA] tabular-nums">
               {stats.claimCount}
             </div>
           </div>
-          <div className="rounded-lg border border-[#EF4444]/25 bg-[#EF4444]/5 p-3.5">
+          <div className="rounded-lg border border-[#EF4444]/25 bg-[#EF4444]/5 p-3">
             <div className="text-[11px] text-[#FCA5A5]">Contradictions</div>
-            <div className="mt-1 font-mono text-[22px] font-semibold text-[#FCA5A5] tabular-nums">
+            <div className="mt-1 font-mono text-[20px] font-semibold text-[#FCA5A5] tabular-nums">
               {stats.contradictionCount}
             </div>
           </div>
-          <div className="rounded-lg border border-[#22C55E]/25 bg-[#22C55E]/5 p-3.5">
-            <div className="text-[11px] text-[#86EFAC]">Supporting Links</div>
-            <div className="mt-1 font-mono text-[22px] font-semibold text-[#86EFAC] tabular-nums">
+          <div className="rounded-lg border border-[#22C55E]/25 bg-[#22C55E]/5 p-3">
+            <div className="text-[11px] text-[#86EFAC]">Supports</div>
+            <div className="mt-1 font-mono text-[20px] font-semibold text-[#86EFAC] tabular-nums">
               {stats.supportCount}
             </div>
           </div>
@@ -140,7 +137,7 @@ export const ContradictionMatrixView: React.FC<ContradictionMatrixViewProps> = (
                     className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#09090B] hover:border-[#3B82F6] px-2.5 py-1 font-mono text-[10.5px] text-[#60A5FA] transition-colors cursor-pointer"
                   >
                     <Eye className="h-3 w-3" strokeWidth={1.5} />
-                    <span>Inspect on Graph</span>
+                    <span>Graph</span>
                   </button>
                 </div>
 

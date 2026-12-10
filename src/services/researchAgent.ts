@@ -6,6 +6,11 @@ import type {
   DocumentNode,
   EvidenceCitation,
   GraphEdge,
+  GraphNode,
+  RagContradictionItem,
+  RagVsGraphResult,
+  StressTestEvidenceItem,
+  StressTestResult,
 } from '../types/graph';
 import { relateEngine } from './relateEngine';
 
@@ -68,10 +73,10 @@ function synthesizeDeterministicAnswer(
 
   if (isContradictionQuery) {
     if (contradictions.length === 0) {
-      return 'No `CONTRADICTS` relationships were found in the active Relate graph.';
+      return 'No `CONTRADICTS` links found in the active Relate graph.';
     }
     const lines = [
-      `Multi-hop Cypher traversal across **${contradictions.length} cross-paper contradiction path(s)**:`,
+      `### ${contradictions.length} Cross-Paper Contradictions`,
       '',
     ];
     contradictions.forEach((pair, idx) => {
@@ -79,14 +84,11 @@ function synthesizeDeterministicAnswer(
         `**${idx + 1}. ${pair.sourceDoc.authors} (${pair.sourceDoc.year}) vs. ${pair.targetDoc.authors} (${pair.targetDoc.year})**`
       );
       lines.push(
-        `- **Challenging Claim** [${pair.sourceDoc.authors}, p.${pair.sourceClaim.pageNumber}]: "${pair.sourceClaim.title}"`
+        `- **Refutes** [${pair.sourceDoc.authors}, p.${pair.sourceClaim.pageNumber}]: ${pair.sourceClaim.title}`
       );
       lines.push(
-        `- **Disputed Claim** [${pair.targetDoc.authors}, p.${pair.targetClaim.pageNumber}]: "${pair.targetClaim.title}"`
+        `- **Disputed** [${pair.targetDoc.authors}, p.${pair.targetClaim.pageNumber}]: ${pair.targetClaim.title}`
       );
-      if (pair.edge.rationale) {
-        lines.push(`- **Graph Rationale:** ${pair.edge.rationale}`);
-      }
       lines.push('');
     });
     return lines.join('\n');
@@ -100,17 +102,15 @@ function synthesizeDeterministicAnswer(
         p.sourceClaim.statement.toLowerCase().includes('cot')
     );
     const lines = [
-      '### Cross-Paper Synthesis: Chain-of-Thought (CoT) Faithfulness',
+      '### CoT Accuracy vs. Faithfulness',
       '',
-      'Graph traversal across `Wei et al. (2022)` and `Turpin et al. (2023)` surfaces a sharp split between **task accuracy** and **explanation faithfulness**:',
-      '',
-      '1. **Accuracy Gains Confirmed (`SUPPORTS`):** Both papers agree that generating intermediate CoT steps boosts reasoning accuracy on multi-step benchmarks above ~100B parameters [Wei et al., 2022, p.1].',
-      '2. **Interpretability Claim Disputed (`CONTRADICTS`):** Wei et al. (p.4) propose CoT as *"an interpretable window into the behavior of the model"*. Turpin et al. (2023, p.2 & p.5) directly refute this, demonstrating that spurious answer-order biases drop CoT accuracy by up to **36%** while emitted rationales remain plausible and never mention the bias.',
+      '1. **Accuracy (`SUPPORTS`):** Intermediate CoT steps boost multi-step reasoning above ~100B parameters [Wei et al., 2022, p.1].',
+      '2. **Faithfulness (`CONTRADICTS`):** Turpin et al. (2023, p.2 & p.5) refute Wei et al. (p.4) — spurious prompt biases drop accuracy up to **36%** while rationales omit the bias.',
       '',
     ];
     if (cotContradictions.length > 0) {
       lines.push(
-        `**Active Contradiction Edges Traversed:** ${cotContradictions.length} \`CONTRADICTS\` links verified between \`doc-turpin-2023\` and \`doc-wei-2022\`.`
+        `Traversed **${cotContradictions.length}** \`CONTRADICTS\` links between \`Turpin 2023\` and \`Wei 2022\`.`
       );
     }
     return lines.join('\n');
@@ -118,41 +118,35 @@ function synthesizeDeterministicAnswer(
 
   if (qLower.includes('graph-rag') || qLower.includes('graph rag') || qLower.includes('long-context')) {
     return [
-      '### Why Graph-RAG Outperforms Flat Long-Context RAG',
+      '### Why Graph-RAG Beats Flat Long Context',
       '',
-      'Two-hop `SUPPORTS` traversal connecting **Edge et al. (2024)** and **Liu et al. (2023)** establishes the structural mechanism:',
-      '',
-      '1. **Middle-Context Attention Degradation:** Liu et al. (2023, p.6) show a **>20 percentage point accuracy drop** on 20-document QA when the gold passage sits in the middle of a flat context window (*Lost-in-the-Middle effect*).',
-      '2. **Flat Vector Fragmentation:** Edge et al. (2024, p.2 & p.11) demonstrate that top-k flat vector chunks miss corpus-wide thematic structure, and stuffing raw chunks into long prompts degrades synthesis quality.',
-      '3. **Explicit Multi-Hop Evidence Paths:** Graph-RAG constructs entity-claim graphs and hierarchical community summaries [Edge et al., 2024, p.5], preserving direct typed edges (`SUPPORTS`, `CONTRADICTS`, `CITES`) instead of burying passages inside flat token sequences [Liu et al., 2023, p.12].',
+      '1. **Lost in the Middle:** Accuracy drops **>20 pts** on 20-doc QA when evidence sits mid-context [Liu et al., 2023, p.6].',
+      '2. **Chunk Fragmentation:** Flat vector top-k misses corpus-wide structure and degrades synthesis [Edge et al., 2024, p.2 & p.11].',
+      '3. **Multi-Hop Structure:** Entity-claim graphs + community summaries preserve explicit `SUPPORTS` & `CONTRADICTS` paths [Edge et al., 2024, p.5].',
     ].join('\n');
   }
 
   // General deterministic Graph-RAG answer for any custom query
-  const topClaims = traversal.relatedClaims.slice(0, 5);
+  const topClaims = traversal.relatedClaims.slice(0, 4);
   const topDocs = traversal.relatedDocuments;
-  const topConcepts = traversal.relatedConcepts.slice(0, 5);
+  const topConcepts = traversal.relatedConcepts.slice(0, 4);
   const supportEdges = traversal.relatedEdges.filter((e) => e.type === 'SUPPORTS');
   const contradictEdges = traversal.relatedEdges.filter((e) => e.type === 'CONTRADICTS');
   const citesEdges = traversal.relatedEdges.filter((e) => e.type === 'CITES');
 
   const lines = [
-    `### Graph-RAG Synthesis (${topDocs.length} Papers · ${traversal.matchedChunks.length} Chunks)`,
-    '',
-    `Hybrid retrieval (\`${traversal.scoringMethod}\`) + 2-hop Relate Cypher traversal across **${topDocs.map((d) => `${d.authors} (${d.year})`).join(', ')}**:`,
+    `### Synthesis (${topDocs.length} Papers · ${traversal.matchedChunks.length} Chunks)`,
     '',
   ];
 
   if (topClaims.length > 0) {
-    lines.push('**Key Graph-Grounded Claims:**');
     for (const claim of topClaims) {
       const doc = relateEngine.getNodeById(claim.documentId) as DocumentNode | undefined;
       const ref = doc ? `${doc.authors}, ${doc.year}, p.${claim.pageNumber}` : `p.${claim.pageNumber}`;
-      lines.push(`- **${claim.title}** [${ref}]: ${claim.statement}`);
+      lines.push(`- **${claim.title}** [${ref}]`);
     }
     lines.push('');
   } else {
-    lines.push('**Top Matched Excerpts:**');
     for (const chunk of traversal.matchedChunks.slice(0, 3)) {
       const doc = relateEngine.getNodeById(chunk.documentId) as DocumentNode | undefined;
       const ref = doc ? `${doc.authors}, ${doc.year}, p.${chunk.pageNumber}` : `p.${chunk.pageNumber}`;
@@ -162,22 +156,21 @@ function synthesizeDeterministicAnswer(
   }
 
   if (contradictEdges.length > 0 || supportEdges.length > 0 || citesEdges.length > 0) {
-    lines.push('**Cross-Paper Relationship Signals:**');
-    for (const edge of contradictEdges.slice(0, 3)) {
-      lines.push(`- \`CONTRADICTS\`: ${edge.rationale || `${edge.source} contradicts ${edge.target}`}`);
+    for (const edge of contradictEdges.slice(0, 2)) {
+      lines.push(`- \`CONTRADICTS\`: ${edge.rationale || `${edge.source} vs ${edge.target}`}`);
     }
-    for (const edge of supportEdges.slice(0, 3)) {
-      lines.push(`- \`SUPPORTS\`: ${edge.rationale || `${edge.source} supports ${edge.target}`}`);
+    for (const edge of supportEdges.slice(0, 2)) {
+      lines.push(`- \`SUPPORTS\`: ${edge.rationale || `${edge.source} -> ${edge.target}`}`);
     }
     for (const edge of citesEdges.slice(0, 2)) {
-      lines.push(`- \`CITES\`: ${edge.rationale || `${edge.source} cites ${edge.target}`}`);
+      lines.push(`- \`CITES\`: ${edge.rationale || `${edge.source} -> ${edge.target}`}`);
     }
     lines.push('');
   }
 
   if (topConcepts.length > 0) {
     lines.push(
-      `**Connected Concepts:** ${topConcepts.map((c) => `\`${c.title}\``).join(', ')}`
+      `**Concepts:** ${topConcepts.map((c) => `\`${c.title}\``).join(', ')}`
     );
   }
 
@@ -353,6 +346,301 @@ export async function runResearchQuery(userQuery: string): Promise<AgentMessage>
     mode,
     traces,
     citations: citations.slice(0, 6),
+    highlightedNodeIds: Array.from(highlightedNodes),
+    highlightedEdgeIds: Array.from(highlightedEdges),
+  };
+}
+
+export async function runRagVsGraphBenchmark(
+  query: string,
+  topK = 3
+): Promise<RagVsGraphResult> {
+  // 1. Flat Top-K Chunk Retrieval ONLY (no Relate edges, no multi-hop Cypher)
+  const flat = await relateEngine.rankChunks(query, topK);
+  const flatDocIds = new Set(flat.hits.map((h) => h.document.id));
+
+  const naiveBullets =
+    flat.hits.length > 0
+      ? flat.hits
+          .map(
+            (hit, idx) =>
+              `${idx + 1}. **${hit.document.authors} (${hit.document.year}, p.${hit.chunk.pageNumber})** [score ${hit.score.toFixed(2)}]: "${hit.chunk.text.slice(0, 155)}${hit.chunk.text.length > 155 ? '...' : ''}"`
+          )
+          .join('\n')
+      : 'No matching chunks retrieved.';
+
+  const naiveAnswer = [
+    `Retrieved top-${flat.hits.length} disconnected chunks via flat similarity.`,
+    `Flat RAG has **0** claim edges, so it cannot tell whether one chunk refutes or supports another:`,
+    '',
+    naiveBullets,
+  ].join('\n');
+
+  // 2. Relate 6-Hop Cypher 25 Traversal + Graph-RAG Synthesis
+  const traversal = await relateEngine.hybridSearchAndTraverse(query, topK);
+  const contraRes = await relateEngine.findContradictions();
+
+  const traces: CypherTrace[] = [
+    {
+      query: contraRes.cypherUsed,
+      executionTimeMs: contraRes.executionTimeMs,
+      traversedNodes: contraRes.traversedNodes,
+      traversedEdges: contraRes.traversedEdges,
+      resultCount: contraRes.records.length,
+      engine: contraRes.engine,
+      persistenceMode: contraRes.persistenceMode,
+      error: contraRes.error,
+    },
+    ...traversal.traces,
+  ];
+
+  const allContradictions = collectContradictionPairs();
+  const traversedDocIds = new Set(traversal.relatedDocuments.map((d) => d.id));
+  const traversedClaimIds = new Set(traversal.relatedClaims.map((c) => c.id));
+  const qLower = query.toLowerCase();
+  const isBroadContradiction =
+    qLower.includes('contradict') ||
+    qLower.includes('conflict') ||
+    qLower.includes('disagree');
+
+  const relevantContradictions: RagContradictionItem[] = isBroadContradiction
+    ? allContradictions
+    : allContradictions.filter(
+        (pair) =>
+          traversedClaimIds.has(pair.sourceClaim.id) ||
+          traversedClaimIds.has(pair.targetClaim.id) ||
+          traversedDocIds.has(pair.sourceDoc.id) ||
+          traversedDocIds.has(pair.targetDoc.id)
+      );
+
+  const graphAnswer = synthesizeDeterministicAnswer(
+    query,
+    traversal,
+    relevantContradictions.length > 0 ? relevantContradictions : allContradictions,
+    isBroadContradiction
+  );
+
+  const graphDocSet = new Map<string, DocumentNode>();
+  traversal.relatedDocuments.forEach((d) => graphDocSet.set(d.id, d));
+  relevantContradictions.forEach((p) => {
+    graphDocSet.set(p.sourceDoc.id, p.sourceDoc);
+    graphDocSet.set(p.targetDoc.id, p.targetDoc);
+  });
+
+  const graphOnlyDocIds = Array.from(graphDocSet.keys()).filter(
+    (id) => !flatDocIds.has(id)
+  );
+
+  const highlightedNodes = new Set<string>();
+  const highlightedEdges = new Set<string>();
+  traces.forEach((t) => {
+    t.traversedNodes.forEach((id) => highlightedNodes.add(id));
+    t.traversedEdges.forEach((id) => highlightedEdges.add(id));
+  });
+  traversal.relatedEdges.forEach((e) => highlightedEdges.add(e.id));
+
+  return {
+    query,
+    flatTopK: {
+      chunks: flat.hits,
+      naiveAnswer,
+      missedContradictions: relevantContradictions,
+      graphOnlyDocIds,
+      executionTimeMs: flat.executionTimeMs,
+      scoringMethod: flat.scoringMethod,
+    },
+    relateGraph: {
+      answer: graphAnswer,
+      matchedDocs: Array.from(graphDocSet.values()),
+      matchedClaims: traversal.relatedClaims,
+      contradictions: relevantContradictions,
+      supportEdges: traversal.relatedEdges.filter((e) => e.type === 'SUPPORTS'),
+      traces,
+      highlightedNodeIds: Array.from(highlightedNodes),
+      highlightedEdgeIds: Array.from(highlightedEdges),
+    },
+  };
+}
+
+export async function runClaimStressTest(hypothesis: string): Promise<StressTestResult> {
+  const rankedClaims = await relateEngine.rankClaims(hypothesis, 4);
+
+  if (rankedClaims.length === 0) {
+    const fallbackRes = await relateEngine.executeCypher(
+      'MATCH (d:Document)-[:HAS_CHUNK]->(c:Chunk)-[:ASSERTS]->(cl:Claim) RETURN d, c, cl LIMIT 5'
+    );
+    return {
+      hypothesis,
+      verdict: 'UNVERIFIED',
+      reliabilityScore: 50,
+      summary:
+        'No closely matching Claim nodes found in the active Relate graph. Upload a paper or add a Claim to test against this hypothesis.',
+      refutingEvidence: [],
+      supportingEvidence: [],
+      cascadeImpactNodes: [],
+      cypherTrace: {
+        query: fallbackRes.cypherUsed,
+        executionTimeMs: fallbackRes.executionTimeMs,
+        traversedNodes: fallbackRes.traversedNodes,
+        traversedEdges: fallbackRes.traversedEdges,
+        resultCount: fallbackRes.records.length,
+        engine: fallbackRes.engine,
+        persistenceMode: fallbackRes.persistenceMode,
+        error: fallbackRes.error,
+      },
+      highlightedNodeIds: [],
+      highlightedEdgeIds: [],
+    };
+  }
+
+  const anchor = rankedClaims[0];
+  const claimIds = rankedClaims.map((r) => r.claim.id);
+  const neighborhoodRes = await relateEngine.expandClaimNeighborhood(claimIds);
+
+  const allEdges = relateEngine.getAllEdges();
+  const refutingEvidence: StressTestEvidenceItem[] = [];
+  const supportingEvidence: StressTestEvidenceItem[] = [];
+  const seenEvidence = new Set<string>();
+  const highlightedNodes = new Set<string>(neighborhoodRes.traversedNodes);
+  const highlightedEdges = new Set<string>(neighborhoodRes.traversedEdges);
+
+  // Add matched anchor itself
+  highlightedNodes.add(anchor.claim.id);
+  highlightedNodes.add(anchor.document.id);
+
+  // Inspect SUPPORTS / CONTRADICTS edges connected to anchor, or closely matching peers if anchor has none yet
+  let targetIds = new Set([anchor.claim.id]);
+  let directEdgesFound = allEdges.some(
+    (e) =>
+      (e.type === 'CONTRADICTS' || e.type === 'SUPPORTS') &&
+      (targetIds.has(e.source) || targetIds.has(e.target))
+  );
+  if (!directEdgesFound && rankedClaims.length > 1) {
+    targetIds = new Set(
+      rankedClaims
+        .filter((r) => r.score >= anchor.score * 0.4)
+        .map((r) => r.claim.id)
+    );
+  }
+
+  let incomingRefutes = 0;
+  let outgoingRefutes = 0;
+  let supportsCount = 0;
+
+  for (const edge of allEdges) {
+    if (edge.type !== 'CONTRADICTS' && edge.type !== 'SUPPORTS') continue;
+    const touchesTarget = targetIds.has(edge.source) || targetIds.has(edge.target);
+    if (!touchesTarget) continue;
+
+    const anchorSide = targetIds.has(edge.source) ? edge.source : edge.target;
+    const otherId = edge.source === anchorSide ? edge.target : edge.source;
+    const otherClaim = relateEngine.getNodeById(otherId) as ClaimNode | undefined;
+    if (!otherClaim) continue;
+    const otherDoc = relateEngine.getNodeById(otherClaim.documentId) as
+      | DocumentNode
+      | undefined;
+    if (!otherDoc) continue;
+
+    highlightedNodes.add(otherClaim.id);
+    highlightedNodes.add(otherDoc.id);
+    highlightedEdges.add(edge.id);
+
+    const key = `${edge.type}:${otherClaim.id}`;
+    if (seenEvidence.has(key)) continue;
+    seenEvidence.add(key);
+
+    if (edge.type === 'CONTRADICTS') {
+      if (edge.target === anchorSide) {
+        incomingRefutes++;
+      } else {
+        outgoingRefutes++;
+      }
+      refutingEvidence.push({
+        relation: 'CONTRADICTS',
+        claim: otherClaim,
+        document: otherDoc,
+        edge,
+        similarity: anchor.score,
+      });
+    } else {
+      supportsCount++;
+      supportingEvidence.push({
+        relation: 'SUPPORTS',
+        claim: otherClaim,
+        document: otherDoc,
+        edge,
+        similarity: anchor.score,
+      });
+    }
+  }
+
+  // Cascade impact: 1-hop/2-hop connected Claims & Documents linked to the contested neighborhood
+  const cascadeMap = new Map<string, GraphNode>();
+  for (const nodeId of highlightedNodes) {
+    if (nodeId === anchor.claim.id || nodeId === anchor.document.id) continue;
+    const node = relateEngine.getNodeById(nodeId);
+    if (node && (node.label === 'Claim' || node.label === 'Document')) {
+      cascadeMap.set(node.id, node);
+    }
+  }
+
+  // Compute deterministic epistemic verdict & reliability score
+  let verdict: StressTestResult['verdict'] = 'SUPPORTED';
+  let reliabilityScore = 88;
+  let summary = '';
+
+  if (incomingRefutes > 0) {
+    verdict = 'REFUTED';
+    reliabilityScore = Math.max(14, 34 - incomingRefutes * 8 + supportsCount * 6);
+    summary = `Anchor claim "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}] is directly contradicted by ${incomingRefutes} peer-reviewed claim(s) in Relate.`;
+  } else if (outgoingRefutes > 0) {
+    verdict = 'CONTESTED';
+    reliabilityScore = Math.min(82, 62 + supportsCount * 10);
+    summary = `Matches "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}], which actively refutes ${outgoingRefutes} prior literature claim(s) — active scientific dispute detected.`;
+  } else if (supportsCount > 0) {
+    verdict = 'SUPPORTED';
+    reliabilityScore = Math.min(96, 78 + supportsCount * 8);
+    summary = `Confirmed by "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}] with ${supportsCount} corroborating SUPPORTS link(s) and 0 contradictions.`;
+  } else {
+    verdict = 'CONTESTED';
+    reliabilityScore = 64;
+    summary = `Matches "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}], with no cross-paper corroboration or refutation edges yet.`;
+  }
+
+  // Include anchor itself in supporting evidence when verdict is SUPPORTED for clarity
+  if (verdict === 'SUPPORTED') {
+    supportingEvidence.unshift({
+      relation: 'MATCHES',
+      claim: anchor.claim,
+      document: anchor.document,
+      similarity: anchor.score,
+    });
+  }
+
+  return {
+    hypothesis,
+    verdict,
+    reliabilityScore,
+    summary,
+    anchorClaim: {
+      claim: anchor.claim,
+      document: anchor.document,
+      similarity: anchor.score,
+    },
+    refutingEvidence,
+    supportingEvidence,
+    cascadeImpactNodes: Array.from(cascadeMap.values()).slice(0, 6),
+    cypherTrace: {
+      query: neighborhoodRes.cypherUsed,
+      params: { claimIds },
+      executionTimeMs: neighborhoodRes.executionTimeMs,
+      traversedNodes: Array.from(highlightedNodes),
+      traversedEdges: Array.from(highlightedEdges),
+      resultCount: neighborhoodRes.records.length,
+      engine: neighborhoodRes.engine,
+      persistenceMode: neighborhoodRes.persistenceMode,
+      error: neighborhoodRes.error,
+    },
     highlightedNodeIds: Array.from(highlightedNodes),
     highlightedEdgeIds: Array.from(highlightedEdges),
   };

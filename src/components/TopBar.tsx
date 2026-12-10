@@ -3,16 +3,18 @@ import {
   Download,
   FileUp,
   FolderInput,
+  GitBranch,
   GitCompare,
   Network,
   PanelLeft,
   PanelRight,
   RotateCcw,
   Settings2,
+  ShieldAlert,
 } from 'lucide-react';
 import type { GraphStats } from '../types/graph';
 
-export type WorkspaceView = 'graph' | 'matrix';
+export type WorkspaceView = 'graph' | 'benchmark' | 'stress-test' | 'matrix';
 
 interface TopBarProps {
   stats: GraphStats;
@@ -107,26 +109,52 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={() => onChangeView('graph')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
             activeView === 'graph'
               ? 'bg-[#161922] text-[#FAFAFA] border border-white/[0.12]'
               : 'text-[#A1A1AA] hover:text-[#FAFAFA] border border-transparent'
           }`}
         >
           <Network className="h-3.5 w-3.5" strokeWidth={1.5} />
-          <span>Graph Explorer</span>
+          <span>Graph</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeView('benchmark')}
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            activeView === 'benchmark'
+              ? 'bg-[#161922] text-[#FAFAFA] border border-white/[0.12]'
+              : 'text-[#A1A1AA] hover:text-[#FAFAFA] border border-transparent'
+          }`}
+          title="Compare Flat Top-K Chunk RAG vs Relate 6-Hop Cypher 25"
+        >
+          <GitBranch className="h-3.5 w-3.5 text-[#3B82F6]" strokeWidth={1.5} />
+          <span>RAG vs Graph</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeView('stress-test')}
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            activeView === 'stress-test'
+              ? 'bg-[#161922] text-[#FAFAFA] border border-white/[0.12]'
+              : 'text-[#A1A1AA] hover:text-[#FAFAFA] border border-transparent'
+          }`}
+          title="Stress-test any scientific claim against Relate evidence and cascade risk"
+        >
+          <ShieldAlert className="h-3.5 w-3.5 text-[#F59E0B]" strokeWidth={1.5} />
+          <span>Stress-Test</span>
         </button>
         <button
           type="button"
           onClick={() => onChangeView('matrix')}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
             activeView === 'matrix'
               ? 'bg-[#161922] text-[#FAFAFA] border border-white/[0.12]'
               : 'text-[#A1A1AA] hover:text-[#FAFAFA] border border-transparent'
           }`}
         >
           <GitCompare className="h-3.5 w-3.5" strokeWidth={1.5} />
-          <span>Claim Matrix</span>
+          <span>Matrix</span>
           {stats.contradictionCount > 0 && (
             <span className="ml-0.5 rounded bg-[#EF4444]/15 border border-[#EF4444]/30 px-1.5 py-0 font-mono text-[10px] text-[#FCA5A5] tabular-nums">
               {stats.contradictionCount}

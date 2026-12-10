@@ -190,21 +190,21 @@ export const CorpusSidebar: React.FC<CorpusSidebarProps> = ({
       </div>
 
       {/* 1-Click Live Ingestion Demo + Drop hint */}
-      <div className="p-3 border-t border-white/[0.08] bg-[#09090B]/60 space-y-2">
+      <div className="p-3 border-t border-white/[0.08] bg-[#09090B]/60 space-y-1.5">
         {!hasWangPaper && (
           <button
             type="button"
             disabled={isIngesting}
             onClick={onIngestSamplePaper}
             className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-[#3B82F6]/35 bg-[#2563EB]/10 hover:bg-[#2563EB]/20 px-2.5 py-1.5 text-[11px] font-medium text-[#93C5FD] transition-colors disabled:opacity-50 cursor-pointer"
-            title="Test live document parsing & Relate graph linking without hunting for a PDF"
+            title="Test live paper parsing & Relate graph linking"
           >
             <FilePlus2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>{isIngesting ? 'Indexing...' : 'Try Ingest: Wang et al. (2023)'}</span>
+            <span>{isIngesting ? 'Indexing...' : '+ Demo Paper (Wang 2023)'}</span>
           </button>
         )}
         <div className="text-center font-mono text-[9.5px] text-[#71717A]">
-          Drop .pdf, .md, or .rl anywhere
+          Drop PDF, MD, or .rl
         </div>
       </div>
     </aside>

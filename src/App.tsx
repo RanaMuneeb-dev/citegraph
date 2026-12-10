@@ -5,6 +5,8 @@ import { ApiKeyModal } from './components/ApiKeyModal';
 import { ContradictionMatrixView } from './components/ContradictionMatrixView';
 import { CorpusSidebar } from './components/CorpusSidebar';
 import { GraphCanvas } from './components/GraphCanvas';
+import { RagBenchmarkView } from './components/RagBenchmarkView';
+import { StressTestView } from './components/StressTestView';
 import { TopBar, type WorkspaceView } from './components/TopBar';
 import { createSampleUploadPaperFile, ingestDocumentFile } from './services/documentParser';
 import { relateEngine } from './services/relateEngine';
@@ -16,6 +18,7 @@ import {
 } from './services/researchAgent';
 import type {
   AgentMessage,
+  ClaimNode,
   DocumentNode,
   GraphEdge,
   GraphFilter,
@@ -60,6 +63,11 @@ export function App() {
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [isAgentBusy, setIsAgentBusy] = useState(false);
   const [isIngesting, setIsIngesting] = useState(false);
+  const [corpusVersion, setCorpusVersion] = useState(0);
+  const [lastIngestedDoc, setLastIngestedDoc] = useState<{
+    document: DocumentNode;
+    claims: ClaimNode[];
+  } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const [apiKeyModalOpen, setApiKeyModalOpen] = useState(false);
@@ -105,6 +113,7 @@ export function App() {
     setNodes(relateEngine.getAllNodes());
     setEdges(relateEngine.getAllEdges());
     setStats(relateEngine.getStats());
+    setCorpusVersion((v) => v + 1);
   }, []);
 
   useEffect(() => {
@@ -189,6 +198,7 @@ export function App() {
     await relateEngine.loadSampleCorpus();
     syncGraphState();
     setSelectedItem(null);
+    setLastIngestedDoc(null);
     setHighlightedNodeIds([]);
     setHighlightedEdgeIds([]);
     showNotice('Reloaded 6-paper AI research corpus into Relate.');
@@ -196,6 +206,7 @@ export function App() {
 
   const handleDeleteDocument = async (docId: string) => {
     await relateEngine.deleteDocument(docId);
+    setLastIngestedDoc((prev) => (prev?.document.id === docId ? null : prev));
     syncGraphState();
     setSelectedItem(null);
     setHighlightedNodeIds([]);
@@ -244,6 +255,10 @@ export function App() {
     setIsIngesting(true);
     try {
       const result = await ingestDocumentFile(file);
+      const extractedClaims = result.addedNodes.filter(
+        (n): n is ClaimNode => n.label === 'Claim'
+      );
+      setLastIngestedDoc({ document: result.document, claims: extractedClaims });
       syncGraphState();
       setActiveView('graph');
       handleSelectItem({ kind: 'node', node: result.document });
@@ -283,6 +298,7 @@ export function App() {
   const handleImportSnapshot = async (file: File) => {
     try {
       await relateEngine.importSnapshot(file);
+      setLastIngestedDoc(null);
       syncGraphState();
       setSelectedItem(null);
       setHighlightedNodeIds([]);
@@ -365,6 +381,16 @@ export function App() {
     }
   };
 
+  const handleFocusSubgraphOnGraph = useCallback(
+    (nodeIds: string[], edgeIds: string[]) => {
+      setActiveView('graph');
+      setHighlightedNodeIds(nodeIds);
+      setHighlightedEdgeIds(edgeIds);
+      if (nodeIds[0]) requestFocusNode(nodeIds[0]);
+    },
+    [requestFocusNode]
+  );
+
   const handleFocusRelationFromMatrix = (edge: GraphEdge, nodeIds: string[]) => {
     setActiveView('graph');
     setHighlightedNodeIds(nodeIds);
@@ -441,6 +467,17 @@ export function App() {
             onTracePath={handleTracePath}
             onCreateClaimLink={handleCreateClaimLink}
           />
+        ) : activeView === 'benchmark' ? (
+          <RagBenchmarkView
+            corpusVersion={corpusVersion}
+            onFocusSubgraphOnGraph={handleFocusSubgraphOnGraph}
+          />
+        ) : activeView === 'stress-test' ? (
+          <StressTestView
+            corpusVersion={corpusVersion}
+            lastIngestedDoc={lastIngestedDoc}
+            onFocusSubgraphOnGraph={handleFocusSubgraphOnGraph}
+          />
         ) : (
           <ContradictionMatrixView
             nodes={nodes}
@@ -507,8 +544,20 @@ export function App() {
         )}
 
         {statusNotice && (
-          <div className="pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 z-30 rounded-md border border-white/[0.14] bg-[#0F1117] px-3.5 py-2 font-mono text-[11px] text-[#FAFAFA] shadow-xl">
-            {statusNotice}
+          <div className="pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 z-30 rounded-md border border-white/[0.14] bg-[#0F1117] px-3.5 py-2 font-mono text-[11px] text-[#FAFAFA] shadow-xl flex items-center gap-3">
+            <span>{statusNotice}</span>
+            {lastIngestedDoc && lastIngestedDoc.claims.length > 0 && activeView !== 'stress-test' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('stress-test');
+                  setStatusNotice(null);
+                }}
+                className="pointer-events-auto rounded border border-[#F59E0B]/45 bg-[#F59E0B]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#FCD34D] hover:bg-[#F59E0B]/25 transition-colors cursor-pointer"
+              >
+                Stress-Test New Claims →
+              </button>
+            )}
           </div>
         )}
       </main>

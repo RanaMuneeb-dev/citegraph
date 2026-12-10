@@ -83,10 +83,10 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
         <div className="text-[12.5px] font-medium text-[#E4E4E7] mb-1">
-          No Node or Edge Selected
+          Nothing Selected
         </div>
-        <p className="text-[11.5px] text-[#71717A] max-w-[240px] leading-relaxed">
-          Click or right-click any Paper card, Claim node, or dashed red CONTRADICTS arrow on the graph to inspect, focus, or link nodes live.
+        <p className="text-[11.5px] text-[#71717A] max-w-[210px] leading-relaxed">
+          Select any node or edge to inspect quotes and links.
         </p>
       </div>
     );
@@ -459,7 +459,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-[#EF4444]/30 bg-[#EF4444]/10 px-3 py-1.5 text-[11.5px] font-medium text-[#FCA5A5] hover:bg-[#EF4444]/20 transition-colors cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Remove Uploaded Paper</span>
+            <span>Remove Paper</span>
           </button>
         )}
 
@@ -519,14 +519,14 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           <>
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#71717A] mb-1.5">
-                Normalized Claim
+                Claim
               </div>
               <p className="text-[12px] leading-relaxed text-[#E4E4E7]">{node.statement}</p>
             </div>
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#71717A]">
-                  Verbatim Source Quote (p.{node.pageNumber})
+                  Quote · p.{node.pageNumber}
                 </span>
                 <button
                   type="button"
@@ -547,7 +547,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
         <div>
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#71717A]">
-              Graph Connections
+              Links
             </span>
             <span className="font-mono text-[10.5px] text-[#71717A] tabular-nums">
               {connectedEdges.length}

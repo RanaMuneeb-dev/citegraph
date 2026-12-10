@@ -134,3 +134,65 @@ export type SelectedItem =
   | { kind: 'node'; node: GraphNode }
   | { kind: 'edge'; edge: GraphEdge; sourceNode?: GraphNode; targetNode?: GraphNode }
   | null;
+
+export interface FlatChunkHit {
+  chunk: ChunkNode;
+  document: DocumentNode;
+  score: number;
+}
+
+export interface RagContradictionItem {
+  edge: GraphEdge;
+  sourceDoc: DocumentNode;
+  sourceClaim: ClaimNode;
+  targetDoc: DocumentNode;
+  targetClaim: ClaimNode;
+}
+
+export interface RagVsGraphResult {
+  query: string;
+  flatTopK: {
+    chunks: FlatChunkHit[];
+    naiveAnswer: string;
+    missedContradictions: RagContradictionItem[];
+    graphOnlyDocIds: string[];
+    executionTimeMs: number;
+    scoringMethod: 'hybrid-minilm-bm25' | 'bm25-lexical';
+  };
+  relateGraph: {
+    answer: string;
+    matchedDocs: DocumentNode[];
+    matchedClaims: ClaimNode[];
+    contradictions: RagContradictionItem[];
+    supportEdges: GraphEdge[];
+    traces: CypherTrace[];
+    highlightedNodeIds: string[];
+    highlightedEdgeIds: string[];
+  };
+}
+
+export interface StressTestEvidenceItem {
+  relation: 'MATCHES' | 'CONTRADICTS' | 'SUPPORTS';
+  claim: ClaimNode;
+  document: DocumentNode;
+  edge?: GraphEdge;
+  similarity: number;
+}
+
+export interface StressTestResult {
+  hypothesis: string;
+  verdict: 'REFUTED' | 'CONTESTED' | 'SUPPORTED' | 'UNVERIFIED';
+  reliabilityScore: number;
+  summary: string;
+  anchorClaim?: {
+    claim: ClaimNode;
+    document: DocumentNode;
+    similarity: number;
+  };
+  refutingEvidence: StressTestEvidenceItem[];
+  supportingEvidence: StressTestEvidenceItem[];
+  cascadeImpactNodes: GraphNode[];
+  cypherTrace: CypherTrace;
+  highlightedNodeIds: string[];
+  highlightedEdgeIds: string[];
+}

@@ -457,34 +457,36 @@ RETURN d1, hc1, c1, a1, cl1, r, cl2, a2, c2, hc2, d2`;
     return this.embedderReady;
   }
 
-  private scoreChunksBM25(query: string, chunks: ChunkNode[]): Map<string, number> {
+  private scoreItemsBM25<T extends { id: string }>(
+    query: string,
+    items: T[],
+    getText: (item: T) => string
+  ): Map<string, number> {
     const qTokens = tokenize(query);
     const scores = new Map<string, number>();
-    if (chunks.length === 0 || qTokens.length === 0) return scores;
+    if (items.length === 0 || qTokens.length === 0) return scores;
 
-    const avgLen =
-      chunks.reduce((sum, c) => sum + tokenize(c.text + ' ' + c.title).length, 0) /
-      chunks.length;
+    const itemTokensMap = new Map<string, string[]>();
     const df = new Map<string, number>();
-    const chunkTokensMap = new Map<string, string[]>();
+    let totalLen = 0;
 
-    for (const chunk of chunks) {
-      const doc = this.nodeMap.get(chunk.documentId) as DocumentNode | undefined;
-      const combined = `${chunk.title} ${chunk.section} ${chunk.text} ${doc?.title ?? ''} ${doc?.authors ?? ''}`;
-      const tokens = tokenize(combined);
-      chunkTokensMap.set(chunk.id, tokens);
+    for (const item of items) {
+      const tokens = tokenize(getText(item));
+      totalLen += tokens.length;
+      itemTokensMap.set(item.id, tokens);
       const unique = new Set(tokens);
       for (const tok of unique) {
         df.set(tok, (df.get(tok) ?? 0) + 1);
       }
     }
 
+    const avgLen = totalLen / items.length;
     const k1 = 1.5;
     const b = 0.75;
-    const N = chunks.length;
+    const N = items.length;
 
-    for (const chunk of chunks) {
-      const tokens = chunkTokensMap.get(chunk.id) ?? [];
+    for (const item of items) {
+      const tokens = itemTokensMap.get(item.id) ?? [];
       const tf = new Map<string, number>();
       for (const t of tokens) {
         tf.set(t, (tf.get(t) ?? 0) + 1);
@@ -499,33 +501,35 @@ RETURN d1, hc1, c1, a1, cl1, r, cl2, a2, c2, hc2, d2`;
         const denom = freq + k1 * (1 - b + b * (tokens.length / Math.max(1, avgLen)));
         score += idf * ((freq * (k1 + 1)) / denom);
       }
-      scores.set(chunk.id, score);
+      scores.set(item.id, score);
     }
 
     return scores;
   }
 
-  async hybridSearchAndTraverse(userQuery: string, topK = 5): Promise<{
-    matchedChunks: ChunkNode[];
-    relatedClaims: ClaimNode[];
-    relatedConcepts: ConceptNode[];
-    relatedDocuments: DocumentNode[];
-    relatedEdges: GraphEdge[];
-    citations: EvidenceCitation[];
-    traces: CypherTrace[];
+  async rankChunks(
+    userQuery: string,
+    topK = 5
+  ): Promise<{
+    hits: Array<{ chunk: ChunkNode; document: DocumentNode; score: number }>;
     scoringMethod: 'hybrid-minilm-bm25' | 'bm25-lexical';
+    executionTimeMs: number;
   }> {
     await this.initRelate();
+    const start = performance.now();
 
     const chunks = Array.from(this.nodeMap.values()).filter(
       (n): n is ChunkNode => n.label === 'Chunk'
     );
 
-    const bm25Scores = this.scoreChunksBM25(userQuery, chunks);
-    let scoringMethod: 'hybrid-minilm-bm25' | 'bm25-lexical' = 'bm25-lexical';
+    const bm25Scores = this.scoreItemsBM25(userQuery, chunks, (chunk) => {
+      const doc = this.nodeMap.get(chunk.documentId) as DocumentNode | undefined;
+      return `${chunk.title} ${chunk.section} ${chunk.text} ${doc?.title ?? ''} ${doc?.authors ?? ''}`;
+    });
 
-    // If Xenova/all-MiniLM-L6-v2 is ready, combine dense cosine similarity with normalized BM25
+    let scoringMethod: 'hybrid-minilm-bm25' | 'bm25-lexical' = 'bm25-lexical';
     const vectorScores = new Map<string, number>();
+
     if (this.embedderReady) {
       const embedder = await this.getLocalEmbedder();
       if (embedder) {
@@ -545,17 +549,101 @@ RETURN d1, hc1, c1, a1, cl1, r, cl2, a2, c2, hc2, d2`;
     }
 
     const maxBm25 = Math.max(0.001, ...Array.from(bm25Scores.values()));
-    const rankedChunks = [...chunks]
+    const ranked = [...chunks]
       .map((chunk) => {
         const bm25Norm = (bm25Scores.get(chunk.id) ?? 0) / maxBm25;
         const vec = vectorScores.get(chunk.id) ?? 0;
-        const combined = scoringMethod === 'hybrid-minilm-bm25' ? 0.55 * vec + 0.45 * bm25Norm : bm25Norm;
+        const combined =
+          scoringMethod === 'hybrid-minilm-bm25' ? 0.55 * vec + 0.45 * bm25Norm : bm25Norm;
         return { chunk, score: combined };
       })
       .sort((a, b) => b.score - a.score)
       .slice(0, topK)
-      .map((item) => item.chunk);
+      .map((item) => ({
+        chunk: item.chunk,
+        document: this.nodeMap.get(item.chunk.documentId) as DocumentNode,
+        score: Number(item.score.toFixed(4)),
+      }))
+      .filter((item) => Boolean(item.document));
 
+    return {
+      hits: ranked,
+      scoringMethod,
+      executionTimeMs: Number(Math.max(0.2, performance.now() - start).toFixed(2)),
+    };
+  }
+
+  async rankClaims(
+    hypothesis: string,
+    topK = 5
+  ): Promise<Array<{ claim: ClaimNode; document: DocumentNode; score: number }>> {
+    await this.initRelate();
+
+    const claims = Array.from(this.nodeMap.values()).filter(
+      (n): n is ClaimNode => n.label === 'Claim'
+    );
+    const bm25Scores = this.scoreItemsBM25(hypothesis, claims, (claim) => {
+      const doc = this.nodeMap.get(claim.documentId) as DocumentNode | undefined;
+      return `${claim.title} ${claim.statement} ${claim.verbatimQuote} ${doc?.authors ?? ''} ${doc?.title ?? ''}`;
+    });
+    const maxBm25 = Math.max(0.001, ...Array.from(bm25Scores.values()));
+
+    let vectorScores: Map<string, number> | null = null;
+    if (this.embedderReady) {
+      const embedder = await this.getLocalEmbedder();
+      if (embedder) {
+        try {
+          const hVec = await embedder(hypothesis);
+          vectorScores = new Map<string, number>();
+          for (const claim of claims) {
+            const cVec = await embedder(`${claim.title}. ${claim.statement}`);
+            vectorScores.set(claim.id, cosineSimilarity(hVec, cVec));
+          }
+        } catch {
+          vectorScores = null;
+        }
+      }
+    }
+
+    return [...claims]
+      .map((claim) => {
+        const bm25Norm = (bm25Scores.get(claim.id) ?? 0) / maxBm25;
+        const vec = vectorScores?.get(claim.id) ?? 0;
+        const score = vectorScores ? 0.55 * vec + 0.45 * bm25Norm : bm25Norm;
+        return {
+          claim,
+          document: this.nodeMap.get(claim.documentId) as DocumentNode,
+          score: Number(score.toFixed(4)),
+        };
+      })
+      .filter((item) => Boolean(item.document) && item.score > 0.05)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, topK);
+  }
+
+  async expandClaimNeighborhood(claimIds: string[]): Promise<CypherExecutionResult> {
+    const query = `MATCH (d:Document)-[hc:HAS_CHUNK]->(c:Chunk)-[a:ASSERTS]->(cl:Claim)
+WHERE cl.id IN $claimIds
+OPTIONAL MATCH (cl)-[rel:SUPPORTS|CONTRADICTS]-(otherCl:Claim)<-[oa:ASSERTS]-(otherChunk:Chunk)<-[ohc:HAS_CHUNK]-(otherDoc:Document)
+OPTIONAL MATCH (otherCl)-[rel2:SUPPORTS|CONTRADICTS]-(downstreamCl:Claim)
+RETURN d, hc, c, a, cl, rel, otherCl, oa, otherChunk, ohc, otherDoc, rel2, downstreamCl`;
+    return this.executeCypher(query, { claimIds });
+  }
+
+  async hybridSearchAndTraverse(userQuery: string, topK = 5): Promise<{
+    matchedChunks: ChunkNode[];
+    relatedClaims: ClaimNode[];
+    relatedConcepts: ConceptNode[];
+    relatedDocuments: DocumentNode[];
+    relatedEdges: GraphEdge[];
+    citations: EvidenceCitation[];
+    traces: CypherTrace[];
+    scoringMethod: 'hybrid-minilm-bm25' | 'bm25-lexical';
+  }> {
+    await this.initRelate();
+
+    const { hits, scoringMethod } = await this.rankChunks(userQuery, topK);
+    const rankedChunks = hits.map((h) => h.chunk);
     const chunkIds = rankedChunks.map((c) => c.id);
 
     const hopQuery = `MATCH (d:Document)-[hc:HAS_CHUNK]->(c:Chunk)

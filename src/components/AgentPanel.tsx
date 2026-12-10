@@ -143,8 +143,10 @@ function renderFormattedText(content: string): React.ReactNode {
 
     if (isSubBullet) {
       const body = trimmed.slice(2);
-      const isChallenging = body.startsWith('**Challenging Claim**');
-      const isDisputed = body.startsWith('**Disputed Claim**');
+      const isChallenging =
+        body.startsWith('**Refutes**') || body.startsWith('**Challenging Claim**');
+      const isDisputed =
+        body.startsWith('**Disputed**') || body.startsWith('**Disputed Claim**');
       const borderClass = isChallenging
         ? 'border-l-[#EF4444] bg-[#EF4444]/5'
         : isDisputed
@@ -249,7 +251,7 @@ const CypherTraceAccordion: React.FC<{
           ) : (
             <ChevronRight className="h-3.5 w-3.5 text-[#A1A1AA]" strokeWidth={1.5} />
           )}
-          <span>Live Cypher & Traversal Trace</span>
+          <span>Cypher Trace</span>
         </button>
 
         <div className="flex items-center gap-2 font-mono text-[10px]">
@@ -433,13 +435,11 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
       {/* Studio Header + 3 Tabs */}
       <div className="px-3.5 py-2.5 border-b border-white/[0.08] space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[12.5px] font-semibold text-[#FAFAFA]">Research Studio</div>
-            <div className="font-mono text-[10px] text-[#71717A]">
-              {hasApiKey
-                ? 'Gemini 3.8 Flash + Relate Graph-RAG'
-                : 'Local-First Graph-RAG Engine'}
-            </div>
+          <div className="flex items-center gap-2">
+            <div className="text-[12.5px] font-semibold text-[#FAFAFA]">Studio</div>
+            <span className="font-mono text-[10px] text-[#71717A]">
+              {hasApiKey ? 'Gemini 3.8' : 'Local'}
+            </span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -510,20 +510,12 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
         <>
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
             {messages.length === 0 && (
-              <div className="space-y-3.5">
-                <div className="rounded-md border border-white/[0.08] bg-[#09090B] p-3.5">
-                  <div className="text-[12px] font-semibold text-[#FAFAFA] mb-1">
-                    Multi-Hop Literature Synthesis
-                  </div>
-                  <p className="text-[11.5px] leading-relaxed text-[#A1A1AA]">
-                    Ask across all indexed papers. Answers execute real Cypher 25 traversals in Relate WASM, expose query latency, and cite exact page numbers.
-                  </p>
-                </div>
+              <div className="space-y-3">
+                <p className="text-[11.5px] leading-relaxed text-[#A1A1AA]">
+                  Query across papers via Relate Cypher 25.
+                </p>
 
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#71717A]">
-                    Investigations
-                  </div>
                   {PRESET_INVESTIGATIONS.map((preset, idx) => (
                     <button
                       key={preset.id}
@@ -585,7 +577,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                       <div className="mt-3 pt-2.5 border-t border-white/[0.08]">
                         <div className="inline-flex items-center gap-1 text-[9.5px] font-semibold uppercase tracking-[0.07em] text-[#71717A] mb-1.5">
                           <BookMarked className="h-3 w-3" strokeWidth={1.5} />
-                          <span>Verified Sources</span>
+                          <span>Sources</span>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {msg.citations.map((cit, idx) => (
@@ -631,7 +623,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask across papers, claims, or contradictions..."
+                placeholder="Ask across papers..."
                 disabled={isBusy}
                 className="flex-1 bg-transparent text-[12px] text-[#FAFAFA] placeholder:text-[#71717A] focus:outline-none"
               />
@@ -696,7 +688,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
               className="inline-flex items-center gap-1.5 rounded-md bg-[#FAFAFA] px-3 py-1.5 text-[11.5px] font-semibold text-[#09090B] hover:bg-white disabled:opacity-50 cursor-pointer"
             >
               <Play className="h-3 w-3" strokeWidth={1.75} />
-              <span>{runningCypher ? 'Running...' : 'Execute Cypher'}</span>
+              <span>{runningCypher ? 'Running...' : 'Run Cypher'}</span>
             </button>
 
             {cypherResult && (
@@ -736,7 +728,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
               )
             ) : (
               <div className="font-mono text-[11px] text-[#71717A]">
-                Select a Cypher preset above or write your own query and click Execute.
+                Pick a preset or run a Cypher 25 query.
               </div>
             )}
           </div>

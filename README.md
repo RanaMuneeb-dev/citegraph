@@ -8,7 +8,13 @@
 
 Standard RAG pipelines flatten academic papers into disconnected vector chunks. When researchers ask cross-paper questions—such as *"Where do two papers contradict each other?"* or *"Which empirical study supports or refutes an architectural claim?"*—flat top-$k$ similarity retrieval misses multi-hop claim relationships and citation structure.
 
-**CiteGraph** replaces flat chunk retrieval with an embedded **Relate (Neo4j) property graph** running natively inside a Web Worker via WebAssembly (`@relate/relate-wasm`) with Origin Private File System (**OPFS**) persistence. Every answer produced by the Research Agent exposes the exact **Cypher 25** traversal query, real execution latency (`ms`), traversed node/edge counts, and page-numbered verbatim quotes.
+**CiteGraph** replaces flat chunk retrieval with an embedded **Relate (Neo4j) property graph** running natively inside a Web Worker via WebAssembly (`@relate/relate-wasm`) in **OPFS Directory mode** (`opfs://citegraph-v1` → browser OPFS directory `relate/citegraph-v1/`). Every answer exposes the exact **Cypher 25** traversal query, real execution latency (`ms`), traversed node/edge counts, and page-numbered verbatim quotes—plus a live **RAG vs Graph** head-to-head benchmark and an interactive **Claim Stress-Tester**.
+
+### Key Capabilities
+- **Flat Top-K RAG vs. Relate 6-Hop Cypher (`RAG vs Graph`):** Side-by-side benchmark proving why top-3 disconnected chunks miss cross-paper `CONTRADICTS` links while 6-hop Cypher 25 surfaces the refuting claims in milliseconds.
+- **Claim Stress-Tester & Cascade Impact (`Stress-Test`):** Test any scientific claim or hypothesis against the active Relate graph to get an empirical verdict (`REFUTED` / `CONTESTED` / `SUPPORTED`), reliability score, verbatim refutations, and multi-hop downstream cascade risk.
+- **Interactive Graph Explorer & Claim Matrix:** Full-bleed dark canvas with Force/Radial layouts, shortest-path tracing, live Claim/Edge authoring, and side-by-side Claim Matrix.
+- **Client-Side PDF Ingestion & `.rl` Snapshots:** Drag-and-drop `.pdf` / `.md` files (`pdfjs-dist`) or import/export `.rl` snapshots (canonical corpus also included at [`data/citegraph-corpus.rl`](data/citegraph-corpus.rl)).
 
 ### Pre-Loaded 6-Paper AI Corpus
 CiteGraph opens immediately with 6 interconnected AI papers (18 chunks, 10 concepts, 12 claims):
@@ -47,12 +53,12 @@ RETURN d, hc, c, m, concept, a, cl, rel, otherCl, otherChunk, otherDoc
 
 ## How Relate by Neo4j is Integrated
 
-- **WASM + Dedicated Worker + OPFS (`src/services/relateWorker.ts`, `src/services/relateEngine.ts`):**
-  `@relate/relate-wasm` (`RelateDb.open('opfs://citegraph-v1')`) executes inside a dedicated module Web Worker with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers configured in `vite.config.ts`. If OPFS is unavailable in a restricted sandbox, Relate gracefully falls back to in-memory `new RelateDb()`.
+- **Relate Mode — OPFS Directory (`src/services/relateWorker.ts`, `src/services/relateEngine.ts`):**
+  `@relate/relate-wasm` opens an OPFS **Directory** store via `RelateDb.open('opfs://citegraph-v1')` (stored in browser OPFS at `relate/citegraph-v1/` with `catalog` + slot files via `FileSystemSyncAccessHandle`) inside a dedicated module Web Worker with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers (`vite.config.ts`, `netlify.toml`, `vercel.json`). If OPFS is unavailable in a restricted sandbox, Relate gracefully falls back to in-memory `new RelateDb()`.
 - **Hybrid Retrieval:**
-  Combines BM25 lexical scoring with optional in-browser dense embeddings (`@huggingface/transformers` `Xenova/all-MiniLM-L6-v2`) to select seed `Chunk` nodes, followed by real Cypher 25 graph expansion inside Relate.
-- **Portable `.rl` Snapshots:**
-  Export the entire graph state to a downloadable `.rl` snapshot (`citegraph-rl-v1`) and re-import it in any browser session.
+  Combines BM25 lexical scoring with optional in-browser dense embeddings (`@huggingface/transformers` `Xenova/all-MiniLM-L6-v2`) to select seed `Chunk` or `Claim` nodes, followed by real Cypher 25 graph expansion inside Relate.
+- **Portable `.rl` Snapshots (`data/citegraph-corpus.rl`):**
+  Export the entire graph state to a downloadable `.rl` snapshot (`citegraph-rl-v1`) and re-import it in any browser session, or inspect the bundled corpus snapshot at `data/citegraph-corpus.rl`.
 - **Client-Side Document Ingestion (`src/services/documentParser.ts`):**
   Upload local `.pdf` (parsed page-by-page via `pdfjs-dist`) or `.md`/`.txt` papers directly in the browser to extract chunks, concepts, claims, and cross-paper `SUPPORTS`/`CONTRADICTS`/`CITES` links into Relate.
 - **Zero-Key Deterministic Graph-RAG + Optional Gemini (`src/services/researchAgent.ts`):**

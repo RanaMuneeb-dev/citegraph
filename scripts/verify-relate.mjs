@@ -52,6 +52,20 @@ const hopRes = JSON.parse(
 assert.equal(hopRes.error, null);
 assert.ok(hopRes.rows.length >= 2, 'Expected 2-hop Graph-RAG rows');
 
+const stressRes = JSON.parse(
+  db.execute(
+    'MATCH (d:Document)-[hc:HAS_CHUNK]->(c:Chunk)-[a:ASSERTS]->(cl:Claim) WHERE cl.id IN $claimIds OPTIONAL MATCH (cl)-[rel:SUPPORTS|CONTRADICTS]-(otherCl:Claim)<-[oa:ASSERTS]-(otherChunk:Chunk)<-[ohc:HAS_CHUNK]-(otherDoc:Document) OPTIONAL MATCH (otherCl)-[rel2:SUPPORTS|CONTRADICTS]-(downstreamCl:Claim) RETURN d, hc, c, a, cl, rel, otherCl, oa, otherChunk, ohc, otherDoc, rel2, downstreamCl',
+    JSON.stringify({ claimIds: ['claim-wei-2'] })
+  )
+);
+assert.equal(stressRes.error, null);
+assert.ok(stressRes.rows.length >= 2, 'Expected stress-test refutation rows for Wei CoT claim');
+
+const snapshot = JSON.parse(readFileSync('./data/citegraph-corpus.rl', 'utf8'));
+assert.equal(snapshot.format, 'citegraph-rl-v1');
+assert.equal(snapshot.nodes.length, mod.SAMPLE_NODES.length);
+assert.equal(snapshot.edges.length, mod.SAMPLE_EDGES.length);
+
 const delRes = JSON.parse(
   db.execute(
     'MATCH (n) WHERE n.id IN $ids DETACH DELETE n',
@@ -64,5 +78,7 @@ assert.equal(delRes.stats.nodes_deleted, 6);
 console.log(
   `[verify-relate] PASS: ${mod.SAMPLE_NODES.length} nodes, ${mod.SAMPLE_EDGES.length} edges, ` +
     `3 contradictions (${contraRes.elapsed_ms.toFixed(2)} ms), ` +
-    `2-hop expansion (${hopRes.elapsed_ms.toFixed(2)} ms), DETACH DELETE (${delRes.elapsed_ms.toFixed(2)} ms)`
+    `2-hop expansion (${hopRes.elapsed_ms.toFixed(2)} ms), ` +
+    `stress-test cascade (${stressRes.elapsed_ms.toFixed(2)} ms), ` +
+    `DETACH DELETE (${delRes.elapsed_ms.toFixed(2)} ms)`
 );

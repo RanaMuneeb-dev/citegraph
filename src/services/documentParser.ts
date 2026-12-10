@@ -112,6 +112,18 @@ function inferMetadata(fileName: string, firstPageText: string): {
   };
 }
 
+function splitSentences(text: string): string[] {
+  // Split only at real sentence boundaries (avoid splitting inside "et al.", "e.g.", "i.e.", "p.4")
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  const protectedText = normalized
+    .replace(/\b(et al|e\.g|i\.e|vs|Dr|Prof|Fig|Eq|Sec)\./gi, '$1<DOT>')
+    .replace(/([.!?])\s+(?=[A-Z(])/g, '$1\n');
+  return protectedText
+    .split('\n')
+    .map((s) => s.replace(/<DOT>/g, '.').trim())
+    .filter(Boolean);
+}
+
 function splitIntoChunks(
   docId: string,
   docTitle: string,
@@ -125,7 +137,7 @@ function splitIntoChunks(
     if (clean.length < 25) continue;
 
     // Split long pages into ~550-char semantic segments on sentence boundaries
-    const sentences = clean.match(/[^.!?]+[.!?]+/g) ?? [clean];
+    const sentences = splitSentences(clean);
     let buffer = '';
 
     for (const sentence of sentences) {
@@ -273,9 +285,18 @@ export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
     throw new Error(`No readable text could be extracted from "${file.name}".`);
   }
 
-  const meta = inferMetadata(file.name, pages[0].text);
+  const headerText = pages.slice(0, 3).map((p) => p.text).join('\n');
+  const meta = inferMetadata(file.name, headerText);
   const docId = `doc-${slugify(meta.title)}-${Date.now().toString(36)}`;
-  const abstract = pages[0].text.slice(0, 280).trim() + (pages[0].text.length > 280 ? '...' : '');
+  const bodySnippet = pages
+    .map((p) => p.text)
+    .filter((t) => !t.trim().startsWith('#'))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const abstractSource = bodySnippet || pages[0].text;
+  const abstract =
+    abstractSource.slice(0, 280).trim() + (abstractSource.length > 280 ? '...' : '');
 
   const docNode: DocumentNode = {
     id: docId,
@@ -426,13 +447,16 @@ export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
       });
     }
 
-    // Extract up to 3 assertive scientific claims
+    // Extract up to 3 assertive scientific claims from body chunks (skip title-only chunks)
     let claimCount = 0;
     for (const chunk of chunks) {
       if (claimCount >= 3) break;
-      const sentences = chunk.text.match(/[^.!?]+[.!?]+/g) ?? [chunk.text];
+      if (chunk.text.trim() === meta.title.trim()) continue;
+      const sentences = splitSentences(chunk.text);
       const bestSentence =
-        sentences.find((s) => CLAIM_VERB_RE.test(s) && s.trim().length > 40) ?? sentences[0];
+        sentences.find((s) => CLAIM_VERB_RE.test(s) && s.trim().length > 40) ??
+        sentences.find((s) => s.trim().length > 45) ??
+        sentences[0];
       if (!bestSentence || bestSentence.trim().length < 30) continue;
 
       claimCount++;

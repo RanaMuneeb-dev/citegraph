@@ -1165,13 +1165,13 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
 
       const subtitle =
         n.label === 'Document'
-          ? `${n.authors} (${n.year}) · Right-click for actions`
+          ? `${n.authors} (${n.year})`
           : n.label === 'Claim'
             ? linkingSourceClaim && n.id !== linkingSourceClaim.id
-              ? 'Click to link this target Claim'
-              : `Page ${n.pageNumber} · Drag to pin, right-click for actions`
+              ? 'Click to link target Claim'
+              : `Page ${n.pageNumber}`
             : n.label === 'Concept'
-              ? `${n.domain} · Right-click to focus`
+              ? n.domain
               : `Page ${n.pageNumber} · ${n.section}`;
 
       setTooltip({
@@ -1469,8 +1469,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
         <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-lg border border-[#3B82F6]/50 bg-[#0F1117] px-3.5 py-2 shadow-xl text-[12px]">
           <Link2 className="h-3.5 w-3.5 text-[#60A5FA]" />
           <span className="text-[#FAFAFA]">
-            Click a target <strong>Claim</strong> node to link from{' '}
-            <span className="font-mono text-[#60A5FA]">{linkingSourceClaim.id}</span>
+            Select target Claim to link
           </span>
           <button
             type="button"
@@ -1487,8 +1486,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
         <div className="absolute top-14 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 rounded-lg border border-[#22C55E]/40 bg-[#0F1117] px-3.5 py-2 shadow-xl text-[12px]">
           <GitBranch className="h-3.5 w-3.5 text-[#86EFAC]" />
           <span className="text-[#FAFAFA]">
-            Click any 2nd node to trace shortest Relate path from{' '}
-            <span className="font-mono text-[#86EFAC]">{tracingSourceNode.title.slice(0, 32)}</span>
+            Select target node to trace path
           </span>
           <button
             type="button"
@@ -1584,7 +1582,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             className="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/[0.06] text-[#FAFAFA] flex items-center gap-2 cursor-pointer"
           >
             <GitBranch className="h-3.5 w-3.5 text-[#60A5FA]" />
-            <span>Focus 1-Hop Neighborhood</span>
+            <span>Focus 1-Hop</span>
           </button>
           <button
             type="button"
@@ -1595,7 +1593,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             className="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/[0.06] text-[#86EFAC] flex items-center gap-2 cursor-pointer"
           >
             <GitBranch className="h-3.5 w-3.5" />
-            <span>Trace Path to Node…</span>
+            <span>Trace Path…</span>
           </button>
           <button
             type="button"
@@ -1606,7 +1604,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             className="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/[0.06] text-[#FAFAFA] flex items-center gap-2 cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#60A5FA]" />
-            <span>Ask Research Agent</span>
+            <span>Ask Agent</span>
           </button>
           <button
             type="button"
@@ -1617,7 +1615,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             className="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/[0.06] text-[#FAFAFA] flex items-center gap-2 cursor-pointer"
           >
             <Lock className="h-3.5 w-3.5 text-[#FCD34D]" />
-            <span>{contextMenu.simNode.pinned ? 'Unpin Node' : 'Pin Position'}</span>
+            <span>{contextMenu.simNode.pinned ? 'Unpin' : 'Pin'}</span>
           </button>
           {contextMenu.simNode.node.label === 'Claim' && (
             <button
@@ -1629,7 +1627,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
               className="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/[0.06] text-[#FCA5A5] flex items-center gap-2 cursor-pointer"
             >
               <Link2 className="h-3.5 w-3.5" />
-              <span>Link to Target Claim…</span>
+              <span>Link Claim…</span>
             </button>
           )}
           <button
@@ -1644,7 +1642,7 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
             className="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/[0.06] text-[#A1A1AA] flex items-center gap-2 cursor-pointer"
           >
             <Maximize2 className="h-3.5 w-3.5" />
-            <span>Zoom & Inspect</span>
+            <span>Zoom In</span>
           </button>
         </div>
       )}

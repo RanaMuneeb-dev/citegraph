@@ -1,0 +1,59 @@
+1
+00:00:06,915 --> 00:00:12,762
+Flat RAG pipelines retrieve isolated text chunks and miss when Paper B refutes Paper A.
+
+2
+00:00:12,762 --> 00:00:19,348
+This is CiteGraph — a browser-native scientific contradiction debugger powered by Relate by Neo4j.
+
+3
+00:00:19,568 --> 00:00:25,364
+Running Relate WASM in a Web Worker with OPFS Directory storage and zero backend,
+
+4
+00:00:25,364 --> 00:00:31,804
+watch our live benchmark: Flat top-3 RAG pulls only Wei 2022 and misses Turpin completely,
+
+5
+00:00:31,804 --> 00:00:37,027
+while Relate 6-hop Cypher 25 catches every contradiction in milliseconds.
+
+6
+00:00:37,247 --> 00:00:40,477
+In Stress-Test mode, type any scientific claim.
+
+7
+00:00:40,477 --> 00:00:45,907
+CiteGraph traverses Relate claim neighborhoods to compute an empirical verdict,
+
+8
+00:00:45,907 --> 00:00:51,062
+reliability score, verbatim page refutations, and multi-hop cascade impact.
+
+9
+00:00:51,282 --> 00:00:57,211
+One click jumps straight to the interactive graph subgraph and exposes the live Cypher 25 trace,
+
+10
+00:00:57,211 --> 00:00:59,928
+opens verbatim page quotes in the Inspector,
+
+11
+00:00:59,928 --> 00:01:04,560
+and compares conflicts side by side in the Claim Matrix and Cypher console.
+
+12
+00:01:04,780 --> 00:01:09,682
+Drop local PDFs right in the browser, link new claims on the canvas,
+
+13
+00:01:09,682 --> 00:01:13,646
+and export the entire graph as a portable .rl snapshot.
+
+14
+00:01:13,866 --> 00:01:21,611
+CiteGraph proves why connected context beats flat RAG, 100% locally with Relate WASM and Cypher 25.
+
+15
+00:01:21,611 --> 00:01:25,366
+Try our live demo or run npm run dev. Thank you.
