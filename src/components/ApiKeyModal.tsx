@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { KeyRound, X } from 'lucide-react';
 
 interface ApiKeyModalProps {
@@ -17,6 +17,12 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   onClose,
 }) => {
   const [value, setValue] = useState(initialKey);
+
+  useEffect(() => {
+    if (isOpen) {
+      setValue(initialKey);
+    }
+  }, [initialKey, isOpen]);
 
   if (!isOpen) return null;
 

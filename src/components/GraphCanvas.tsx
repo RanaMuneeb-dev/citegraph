@@ -1751,6 +1751,30 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
         </div>
       )}
 
+      {filteredGraph.nodes.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-10">
+          <div className="pointer-events-auto rounded-lg border border-white/[0.12] bg-[#0F1117]/95 px-5 py-4 text-center space-y-2 shadow-xl">
+            <div className="text-[13px] font-medium text-[#FAFAFA]">
+              No nodes match the active graph filter
+            </div>
+            <p className="text-[11.5px] text-[#71717A]">
+              Enable Claims, Concepts, or switch back to the All perspective to inspect the graph.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowClaims(true);
+                setShowConcepts(true);
+                onClearHighlights();
+              }}
+              className="rounded-md border border-[#3B82F6]/40 bg-[#3B82F6]/15 px-3 py-1 text-[11.5px] font-medium text-[#93C5FD] hover:bg-[#3B82F6]/25 cursor-pointer"
+            >
+              Show All Layers
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Bottom-left Compact Legend */}
       <div className="pointer-events-none absolute bottom-3 left-3 hidden md:flex items-center gap-3 rounded-md border border-white/[0.08] bg-[#0F1117]/90 px-2.5 py-1 text-[10px] text-[#A1A1AA] z-10">
         <span className="inline-flex items-center gap-1.5">
@@ -1765,6 +1789,10 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
           <span className="inline-block h-2 w-2 rotate-45 bg-[#D97706]" />
           <span>Concept</span>
         </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2 w-2 rounded-full bg-[#52525B]" />
+          <span>Chunk</span>
+        </span>
         <span className="h-3 w-px bg-white/[0.08]" />
         <span className="inline-flex items-center gap-1 font-mono text-[#86EFAC]">
           <span className="inline-block w-3 h-0.5 bg-[#22C55E]" />
@@ -1773,6 +1801,10 @@ export const GraphCanvas: React.FC<GraphCanvasProps> = ({
         <span className="inline-flex items-center gap-1 font-mono text-[#FCA5A5]">
           <span className="inline-block w-3 border-t-2 border-dashed border-[#EF4444]" />
           <span>CONTRADICTS</span>
+        </span>
+        <span className="inline-flex items-center gap-1 font-mono text-[#A1A1AA]">
+          <span className="inline-block w-3 h-0.5 bg-[#71717A]" />
+          <span>CITES</span>
         </span>
       </div>
 

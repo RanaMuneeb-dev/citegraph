@@ -3,10 +3,14 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   CornerDownLeft,
   Eye,
   GitBranch,
+  Info,
   Layers,
+  RotateCcw,
   Terminal,
 } from 'lucide-react';
 import { runRagVsGraphBenchmark } from '../services/researchAgent';
@@ -15,6 +19,7 @@ import type { RagVsGraphResult } from '../types/graph';
 interface RagBenchmarkViewProps {
   corpusVersion: number;
   onFocusSubgraphOnGraph: (nodeIds: string[], edgeIds: string[]) => void;
+  onResetCorpus: () => Promise<void>;
 }
 
 interface SuiteRow {
@@ -23,6 +28,8 @@ interface SuiteRow {
   result: RagVsGraphResult;
   typedEdgesCaught: number;
   contradictionsCaught: number;
+  flatDocsCount: number;
+  graphDocsCount: number;
   latencyMs: number;
 }
 
@@ -47,12 +54,14 @@ const BENCHMARK_PRESETS = [
 export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
   corpusVersion,
   onFocusSubgraphOnGraph,
+  onResetCorpus,
 }) => {
   const [query, setQuery] = useState(BENCHMARK_PRESETS[0].query);
   const [result, setResult] = useState<RagVsGraphResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [suiteRows, setSuiteRows] = useState<SuiteRow[] | null>(null);
   const [isRunningSuite, setIsRunningSuite] = useState(false);
+  const [showMethodology, setShowMethodology] = useState(false);
 
   const executeBenchmark = async (q: string) => {
     const trimmed = q.trim();
@@ -82,6 +91,8 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
           result: res,
           typedEdgesCaught,
           contradictionsCaught: res.relateGraph.contradictions.length,
+          flatDocsCount: res.flatTopK.matchedDocIds.length,
+          graphDocsCount: res.relateGraph.matchedDocs.length,
           latencyMs,
         });
       }
@@ -106,6 +117,8 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
 
   const suiteTotalEdges = suiteRows?.reduce((sum, r) => sum + r.typedEdgesCaught, 0) ?? 0;
   const suiteTotalContras = suiteRows?.reduce((sum, r) => sum + r.contradictionsCaught, 0) ?? 0;
+  const suiteFlatDocs = suiteRows?.reduce((sum, r) => sum + r.flatDocsCount, 0) ?? 0;
+  const suiteGraphDocs = suiteRows?.reduce((sum, r) => sum + r.graphDocsCount, 0) ?? 0;
   const suiteTotalMs = suiteRows?.reduce((sum, r) => sum + r.latencyMs, 0) ?? 0;
 
   return (
@@ -121,28 +134,42 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
               </h1>
             </div>
             <p className="mt-1 text-[12px] text-[#A1A1AA]">
-              Side-by-side proof on the active corpus: top-3 disconnected chunks vs. Relate typed graph traversal.
+              Measured comparison on the active Relate corpus: flat top-3 chunk similarity vs. multi-hop Cypher 25 traversal.
             </p>
           </div>
 
-          {result && (
+          <div className="flex items-center gap-2 self-start">
             <button
               type="button"
-              onClick={() =>
-                onFocusSubgraphOnGraph(
-                  result.relateGraph.highlightedNodeIds,
-                  result.relateGraph.highlightedEdgeIds
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#3B82F6]/35 bg-[#3B82F6]/10 px-3 py-1.5 text-[11.5px] font-medium text-[#93C5FD] hover:bg-[#3B82F6]/20 transition-colors cursor-pointer self-start whitespace-nowrap shrink-0"
+              onClick={async () => {
+                await onResetCorpus();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#0F1117] px-2.5 py-1.5 text-[11.5px] font-medium text-[#A1A1AA] hover:text-[#FAFAFA] hover:border-white/[0.2] transition-colors cursor-pointer whitespace-nowrap"
+              title="Reset Relate store to baseline 6-paper corpus and re-run"
             >
-              <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Focus Subgraph on Graph</span>
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Reset & Re-run</span>
             </button>
-          )}
+
+            {result && (
+              <button
+                type="button"
+                onClick={() =>
+                  onFocusSubgraphOnGraph(
+                    result.relateGraph.highlightedNodeIds,
+                    result.relateGraph.highlightedEdgeIds
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#3B82F6]/35 bg-[#3B82F6]/10 px-3 py-1.5 text-[11.5px] font-medium text-[#93C5FD] hover:bg-[#3B82F6]/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Focus Subgraph on Graph</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Presets + Custom Benchmark Input */}
+        {/* Presets + Run All + Custom Query */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-2">
@@ -182,15 +209,15 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
                 <div className="flex items-center gap-2">
                   <BarChart3 className="h-4 w-4 text-[#86EFAC]" strokeWidth={1.75} />
                   <span className="text-[12.5px] font-semibold text-[#FAFAFA]">
-                    3-Query Benchmark Scorecard
+                    3-Query Measured Benchmark Scorecard
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                  <span className="rounded border border-[#EF4444]/35 bg-[#EF4444]/10 px-2 py-0.5 text-[#FCA5A5]">
-                    Flat Top-3 RAG: 0 / {suiteTotalEdges} edges (0% recall)
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
+                  <span className="rounded border border-[#EF4444]/35 bg-[#EF4444]/10 px-2 py-0.5 text-[#FCA5A5] tabular-nums">
+                    Flat RAG: {suiteFlatDocs}/{suiteGraphDocs} papers · 0/{suiteTotalEdges} typed edges
                   </span>
                   <span className="rounded border border-[#22C55E]/35 bg-[#22C55E]/10 px-2 py-0.5 text-[#86EFAC] tabular-nums">
-                    Relate Cypher 25: {suiteTotalEdges} / {suiteTotalEdges} edges · {suiteTotalContras} contradictions · {suiteTotalMs.toFixed(2)} ms
+                    Relate Cypher 25: {suiteGraphDocs}/{suiteGraphDocs} papers · {suiteTotalEdges}/{suiteTotalEdges} edges ({suiteTotalContras} contradictions) · {suiteTotalMs.toFixed(2)} ms
                   </span>
                 </div>
               </div>
@@ -213,11 +240,13 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
                       }`}
                     >
                       <div className="text-[11.5px] font-semibold text-[#FAFAFA]">{row.label}</div>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[10.5px]">
-                        <span className="text-[#FCA5A5]">Flat: 0 edges</span>
-                        <span className="text-[#86EFAC]">
-                          Relate: {row.typedEdgesCaught} edges ({row.latencyMs.toFixed(1)} ms)
-                        </span>
+                      <div className="mt-1.5 space-y-0.5 font-mono text-[10.5px]">
+                        <div className="text-[#FCA5A5]">
+                          Flat: {row.flatDocsCount}/{row.graphDocsCount} docs · 0 edges
+                        </div>
+                        <div className="text-[#86EFAC]">
+                          Relate: {row.typedEdgesCaught} edges · {row.latencyMs.toFixed(1)} ms
+                        </div>
                       </div>
                     </button>
                   );
@@ -251,31 +280,68 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
           </form>
         </div>
 
-        {/* KPI Delta Strip */}
+        {/* Measured Metrics Strip */}
         {result && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-lg border border-[#EF4444]/25 bg-[#EF4444]/5 p-3">
-              <div className="text-[11px] text-[#FCA5A5]">Flat RAG Edges Traversed</div>
-              <div className="mt-1 font-mono text-[20px] font-semibold text-[#FCA5A5] tabular-nums">
-                0
-              </div>
-            </div>
-            <div className="rounded-lg border border-[#22C55E]/25 bg-[#22C55E]/5 p-3">
-              <div className="text-[11px] text-[#86EFAC]">Relate Graph Edges</div>
-              <div className="mt-1 font-mono text-[20px] font-semibold text-[#86EFAC] tabular-nums">
-                {result.relateGraph.highlightedEdgeIds.length}
-              </div>
-            </div>
             <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] p-3">
-              <div className="text-[11px] text-[#A1A1AA]">Contradictions Caught</div>
-              <div className="mt-1 font-mono text-[20px] font-semibold text-[#60A5FA] tabular-nums">
-                {result.relateGraph.contradictions.length}
+              <div className="text-[11px] text-[#A1A1AA]">Source Paper Coverage</div>
+              <div className="mt-1 flex items-baseline gap-2 font-mono">
+                <span className="text-[18px] font-semibold text-[#FCA5A5] tabular-nums">
+                  {result.flatTopK.relevantDocCoveragePct}%
+                </span>
+                <span className="text-[11px] text-[#71717A]">vs</span>
+                <span className="text-[18px] font-semibold text-[#86EFAC] tabular-nums">
+                  {result.relateGraph.docCoveragePct}%
+                </span>
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-[#71717A]">
+                Flat {result.flatTopK.matchedDocIds.length} doc(s) vs Relate {result.relateGraph.matchedDocs.length} doc(s)
               </div>
             </div>
+
             <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] p-3">
-              <div className="text-[11px] text-[#A1A1AA]">Relate Cypher Latency</div>
-              <div className="mt-1 font-mono text-[20px] font-semibold text-[#FAFAFA] tabular-nums">
-                {totalRelateMs.toFixed(2)} ms
+              <div className="text-[11px] text-[#A1A1AA]">Typed Relationships Surfaced</div>
+              <div className="mt-1 flex items-baseline gap-2 font-mono">
+                <span className="text-[18px] font-semibold text-[#FCA5A5] tabular-nums">0</span>
+                <span className="text-[11px] text-[#71717A]">vs</span>
+                <span className="text-[18px] font-semibold text-[#86EFAC] tabular-nums">
+                  {result.relateGraph.contradictions.length + result.relateGraph.supportEdges.length}
+                </span>
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-[#71717A]">
+                {result.relateGraph.contradictions.length} CONTRADICTS · {result.relateGraph.supportEdges.length} SUPPORTS
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] p-3">
+              <div className="text-[11px] text-[#A1A1AA]">Claims Discovered</div>
+              <div className="mt-1 flex items-baseline gap-2 font-mono">
+                <span className="text-[18px] font-semibold text-[#D4D4D8] tabular-nums">
+                  {result.flatTopK.claimsSurfaced}
+                </span>
+                <span className="text-[11px] text-[#71717A]">vs</span>
+                <span className="text-[18px] font-semibold text-[#60A5FA] tabular-nums">
+                  {result.relateGraph.matchedClaims.length}
+                </span>
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-[#71717A]">
+                Chunk-local vs multi-hop Cypher
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] p-3">
+              <div className="text-[11px] text-[#A1A1AA]">Measured Latency (ms)</div>
+              <div className="mt-1 flex items-baseline gap-2 font-mono">
+                <span className="text-[15px] font-semibold text-[#D4D4D8] tabular-nums">
+                  {result.flatTopK.executionTimeMs.toFixed(1)}
+                </span>
+                <span className="text-[11px] text-[#71717A]">vs</span>
+                <span className="text-[18px] font-semibold text-[#FAFAFA] tabular-nums">
+                  {totalRelateMs.toFixed(2)} ms
+                </span>
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] text-[#71717A]">
+                Scoring: {result.flatTopK.scoringMethod}
               </div>
             </div>
           </div>
@@ -294,7 +360,7 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
                   </span>
                 </div>
                 <span className="font-mono text-[10px] rounded border border-[#EF4444]/35 bg-[#EF4444]/10 px-2 py-0.5 text-[#FCA5A5]">
-                  NO GRAPH EDGES
+                  0 GRAPH EDGES
                 </span>
               </div>
 
@@ -302,12 +368,16 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
                 <div className="rounded-md border border-[#EF4444]/30 bg-[#EF4444]/10 px-3 py-2 flex items-start gap-2">
                   <AlertTriangle className="h-4 w-4 text-[#FCA5A5] shrink-0 mt-0.5" strokeWidth={1.75} />
                   <div className="text-[11.5px] text-[#FECACA] leading-relaxed">
-                    <strong>
-                      Blind to {result.flatTopK.missedContradictions.length} cross-paper contradiction link(s)
-                    </strong>{' '}
-                    and{' '}
-                    <strong>{result.flatTopK.graphOnlyDocIds.length} graph-connected paper(s)</strong>{' '}
-                    outside raw top-3 chunk matches.
+                    {result.flatTopK.missedContradictions.length > 0 || result.flatTopK.graphOnlyDocIds.length > 0 ? (
+                      <>
+                        Flat retrieval missed{' '}
+                        <strong>{result.flatTopK.missedContradictions.length} contradiction link(s)</strong>{' '}
+                        and <strong>{result.flatTopK.graphOnlyDocIds.length} graph-connected paper(s)</strong>{' '}
+                        outside raw top-3 chunk hits.
+                      </>
+                    ) : (
+                      <>Returned top-3 isolated chunks with no typed cross-paper stance edges.</>
+                    )}
                   </div>
                 </div>
 
@@ -354,11 +424,10 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
                 <div className="rounded-md border border-[#22C55E]/30 bg-[#22C55E]/10 px-3 py-2 flex items-start gap-2">
                   <CheckCircle2 className="h-4 w-4 text-[#86EFAC] shrink-0 mt-0.5" strokeWidth={1.75} />
                   <div className="text-[11.5px] text-[#DCFCE7] leading-relaxed">
-                    <strong>
-                      Caught {result.relateGraph.contradictions.length} contradiction(s)
-                    </strong>{' '}
-                    and <strong>{result.relateGraph.supportEdges.length} support edge(s)</strong> across{' '}
-                    <strong>{result.relateGraph.matchedDocs.length} papers</strong> via typed Cypher 25 hops.
+                    Traversed <strong>{result.relateGraph.matchedDocs.length} paper(s)</strong> and{' '}
+                    <strong>{result.relateGraph.matchedClaims.length} claim(s)</strong>, surfacing{' '}
+                    <strong>{result.relateGraph.contradictions.length} CONTRADICTS</strong> and{' '}
+                    <strong>{result.relateGraph.supportEdges.length} SUPPORTS</strong> links.
                   </div>
                 </div>
 
@@ -422,6 +491,61 @@ export const RagBenchmarkView: React.FC<RagBenchmarkViewProps> = ({
                 )}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Benchmark Methodology & Honest Limitations */}
+        {result && (
+          <div className="rounded-lg border border-white/[0.08] bg-[#0F1117] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowMethodology((v) => !v)}
+              className="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 font-mono text-[11px] text-[#A1A1AA]">
+                <Info className="h-3.5 w-3.5 text-[#3B82F6]" strokeWidth={1.5} />
+                <span>
+                  Methodology, Corpus Provenance ({result.corpusStats.curatedEdges} curated /{' '}
+                  {result.corpusStats.autoOrUserEdges} auto or user links) & Limitations
+                </span>
+              </span>
+              {showMethodology ? (
+                <ChevronDown className="h-3.5 w-3.5 text-[#71717A]" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 text-[#71717A]" />
+              )}
+            </button>
+
+            {showMethodology && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/[0.06] grid grid-cols-1 md:grid-cols-2 gap-4 text-[11.5px] text-[#A1A1AA] leading-relaxed">
+                <div className="space-y-1.5">
+                  <div className="font-semibold text-[#E4E4E7]">How Each Pipeline Runs</div>
+                  <p>
+                    <strong className="text-[#FAFAFA]">Flat Top-3 Baseline:</strong> Ranks all{' '}
+                    {result.corpusStats.totalChunks} chunks in the active corpus using{' '}
+                    <code className="font-mono text-[#E4E4E7]">{result.flatTopK.scoringMethod}</code>{' '}
+                    and returns the top 3 chunks without traversing Claim or relationship edges.
+                  </p>
+                  <p>
+                    <strong className="text-[#FAFAFA]">Relate 6-Hop Cypher 25:</strong> Uses the same top-3 seed chunks, then runs real{' '}
+                    <code className="font-mono text-[#93C5FD]">OPTIONAL MATCH</code> and 6-hop{' '}
+                    <code className="font-mono text-[#93C5FD]">CONTRADICTS</code> Cypher queries inside{' '}
+                    <code className="font-mono text-[#FAFAFA]">@relate/relate-wasm</code>.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="font-semibold text-[#E4E4E7]">Metric Definitions & Limitations</div>
+                  <p>
+                    <strong className="text-[#FAFAFA]">Source Paper Coverage:</strong> Share of unique union papers (Flat ∪ Graph) retrieved by each method.
+                  </p>
+                  <p>
+                    <strong className="text-[#FAFAFA]">Seeded Data Disclosure:</strong> Active corpus has{' '}
+                    {result.corpusStats.totalDocs} papers, {result.corpusStats.curatedEdges} manually curated semantic edges, and{' '}
+                    {result.corpusStats.autoOrUserEdges} auto-extracted/user-authored edges. Because the seeded corpus is small (6 papers), results illustrate structural graph recall rather than large-scale IR generalization.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

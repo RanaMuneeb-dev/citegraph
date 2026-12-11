@@ -1,16 +1,18 @@
 import { GoogleGenAI } from '@google/genai';
-import type {
-  AgentMessage,
-  ClaimNode,
-  CypherTrace,
-  DocumentNode,
-  EvidenceCitation,
-  GraphEdge,
-  GraphNode,
-  RagContradictionItem,
-  RagVsGraphResult,
-  StressTestEvidenceItem,
-  StressTestResult,
+import {
+  getEdgeProvenance,
+  type AgentMessage,
+  type ChunkNode,
+  type ClaimNode,
+  type CypherTrace,
+  type DocumentNode,
+  type EvidenceCitation,
+  type GraphEdge,
+  type GraphNode,
+  type RagContradictionItem,
+  type RagVsGraphResult,
+  type StressTestEvidenceItem,
+  type StressTestResult,
 } from '../types/graph';
 import { relateEngine } from './relateEngine';
 
@@ -355,9 +357,25 @@ export async function runRagVsGraphBenchmark(
   query: string,
   topK = 3
 ): Promise<RagVsGraphResult> {
+  const allNodes = relateEngine.getAllNodes();
+  const allEdges = relateEngine.getAllEdges();
+  const totalDocs = allNodes.filter((n) => n.label === 'Document').length;
+  const totalChunks = allNodes.filter((n) => n.label === 'Chunk').length;
+  const typedSemanticEdges = allEdges.filter(
+    (e) => e.type === 'CONTRADICTS' || e.type === 'SUPPORTS' || e.type === 'CITES'
+  );
+  const curatedEdges = typedSemanticEdges.filter(
+    (e) => getEdgeProvenance(e) === 'curated-seed'
+  ).length;
+  const autoOrUserEdges = typedSemanticEdges.length - curatedEdges;
+
   // 1. Flat Top-K Chunk Retrieval ONLY (no Relate edges, no multi-hop Cypher)
   const flat = await relateEngine.rankChunks(query, topK);
-  const flatDocIds = new Set(flat.hits.map((h) => h.document.id));
+  const flatDocIds = Array.from(new Set(flat.hits.map((h) => h.document.id)));
+  const flatChunkIdSet = new Set(flat.hits.map((h) => h.chunk.id));
+  const flatClaimsSurfaced = allNodes.filter(
+    (n): n is ClaimNode => n.label === 'Claim' && flatChunkIdSet.has(n.chunkId)
+  ).length;
 
   const naiveBullets =
     flat.hits.length > 0
@@ -370,8 +388,8 @@ export async function runRagVsGraphBenchmark(
       : 'No matching chunks retrieved.';
 
   const naiveAnswer = [
-    `Retrieved top-${flat.hits.length} disconnected chunks via flat similarity.`,
-    `Flat RAG has **0** claim edges, so it cannot tell whether one chunk refutes or supports another:`,
+    `Retrieved top-${flat.hits.length} chunks across ${flatDocIds.length} paper(s) via flat similarity.`,
+    `Flat chunk ranking inspects no Claim or CONTRADICTS/SUPPORTS edges:`,
     '',
     naiveBullets,
   ].join('\n');
@@ -427,9 +445,17 @@ export async function runRagVsGraphBenchmark(
     graphDocSet.set(p.targetDoc.id, p.targetDoc);
   });
 
+  const relevantUnionDocIds = new Set<string>([
+    ...flatDocIds,
+    ...Array.from(graphDocSet.keys()),
+  ]);
+  const flatDocSet = new Set(flatDocIds);
   const graphOnlyDocIds = Array.from(graphDocSet.keys()).filter(
-    (id) => !flatDocIds.has(id)
+    (id) => !flatDocSet.has(id)
   );
+  const denom = Math.max(1, relevantUnionDocIds.size);
+  const relevantDocCoveragePct = Math.round((flatDocSet.size / denom) * 100);
+  const graphDocCoveragePct = Math.round((graphDocSet.size / denom) * 100);
 
   const highlightedNodes = new Set<string>();
   const highlightedEdges = new Set<string>();
@@ -441,8 +467,18 @@ export async function runRagVsGraphBenchmark(
 
   return {
     query,
+    corpusStats: {
+      totalDocs,
+      totalChunks,
+      totalTypedEdges: typedSemanticEdges.length,
+      curatedEdges,
+      autoOrUserEdges,
+    },
     flatTopK: {
       chunks: flat.hits,
+      matchedDocIds: flatDocIds,
+      relevantDocCoveragePct,
+      claimsSurfaced: flatClaimsSurfaced,
       naiveAnswer,
       missedContradictions: relevantContradictions,
       graphOnlyDocIds,
@@ -453,6 +489,7 @@ export async function runRagVsGraphBenchmark(
       answer: graphAnswer,
       matchedDocs: Array.from(graphDocSet.values()),
       matchedClaims: traversal.relatedClaims,
+      docCoveragePct: graphDocCoveragePct,
       contradictions: relevantContradictions,
       supportEdges: traversal.relatedEdges.filter((e) => e.type === 'SUPPORTS'),
       traces,
@@ -471,12 +508,20 @@ export async function runClaimStressTest(hypothesis: string): Promise<StressTest
     );
     return {
       hypothesis,
-      verdict: 'UNVERIFIED',
-      reliabilityScore: 50,
+      verdict: 'INSUFFICIENT_EVIDENCE',
+      signalStrength: 0,
+      signalNote:
+        'No Claim node in the active Relate graph matched the query tokens above threshold (0.05).',
       summary:
-        'No closely matching Claim nodes found in the active Relate graph. Upload a paper or add a Claim to test against this hypothesis.',
+        'Insufficient graph evidence: no matching Claim nodes were found in Relate. Upload a relevant paper or author a Claim node to stress-test this hypothesis.',
+      reasoningSteps: [
+        'Ran hybrid claim ranking across all Claim nodes in Relate; 0 claims passed minimum lexical/embedding similarity threshold.',
+        'Executed fallback Relate Cypher check to verify corpus accessibility without matching targets.',
+      ],
+      provenanceBreakdown: { curated: 0, autoExtracted: 0, userAuthored: 0 },
       refutingEvidence: [],
       supportingEvidence: [],
+      indirectPeerEvidence: [],
       cascadeImpactNodes: [],
       cypherTrace: {
         query: fallbackRes.cypherUsed,
@@ -494,46 +539,35 @@ export async function runClaimStressTest(hypothesis: string): Promise<StressTest
   }
 
   const anchor = rankedClaims[0];
+  const anchorChunk = relateEngine.getNodeById(anchor.claim.chunkId) as ChunkNode | undefined;
   const claimIds = rankedClaims.map((r) => r.claim.id);
   const neighborhoodRes = await relateEngine.expandClaimNeighborhood(claimIds);
 
   const allEdges = relateEngine.getAllEdges();
   const refutingEvidence: StressTestEvidenceItem[] = [];
   const supportingEvidence: StressTestEvidenceItem[] = [];
+  const indirectPeerEvidence: StressTestEvidenceItem[] = [];
   const seenEvidence = new Set<string>();
-  const highlightedNodes = new Set<string>(neighborhoodRes.traversedNodes);
-  const highlightedEdges = new Set<string>(neighborhoodRes.traversedEdges);
+  const highlightedNodes = new Set<string>([anchor.claim.id, anchor.document.id]);
+  const highlightedEdges = new Set<string>();
 
-  // Add matched anchor itself
-  highlightedNodes.add(anchor.claim.id);
-  highlightedNodes.add(anchor.document.id);
-
-  // Inspect SUPPORTS / CONTRADICTS edges connected to anchor, or closely matching peers if anchor has none yet
-  let targetIds = new Set([anchor.claim.id]);
-  let directEdgesFound = allEdges.some(
-    (e) =>
-      (e.type === 'CONTRADICTS' || e.type === 'SUPPORTS') &&
-      (targetIds.has(e.source) || targetIds.has(e.target))
-  );
-  if (!directEdgesFound && rankedClaims.length > 1) {
-    targetIds = new Set(
-      rankedClaims
-        .filter((r) => r.score >= anchor.score * 0.4)
-        .map((r) => r.claim.id)
-    );
-  }
+  const provenanceBreakdown = {
+    curated: 0,
+    autoExtracted: 0,
+    userAuthored: 0,
+  };
 
   let incomingRefutes = 0;
   let outgoingRefutes = 0;
   let supportsCount = 0;
 
+  // Inspect ONLY edges directly connected to the matched anchor claim
   for (const edge of allEdges) {
     if (edge.type !== 'CONTRADICTS' && edge.type !== 'SUPPORTS') continue;
-    const touchesTarget = targetIds.has(edge.source) || targetIds.has(edge.target);
-    if (!touchesTarget) continue;
+    const touchesAnchor = edge.source === anchor.claim.id || edge.target === anchor.claim.id;
+    if (!touchesAnchor) continue;
 
-    const anchorSide = targetIds.has(edge.source) ? edge.source : edge.target;
-    const otherId = edge.source === anchorSide ? edge.target : edge.source;
+    const otherId = edge.source === anchor.claim.id ? edge.target : edge.source;
     const otherClaim = relateEngine.getNodeById(otherId) as ClaimNode | undefined;
     if (!otherClaim) continue;
     const otherDoc = relateEngine.getNodeById(otherClaim.documentId) as
@@ -545,12 +579,22 @@ export async function runClaimStressTest(hypothesis: string): Promise<StressTest
     highlightedNodes.add(otherDoc.id);
     highlightedEdges.add(edge.id);
 
+    const prov = getEdgeProvenance(edge);
+    if (prov === 'curated-seed') provenanceBreakdown.curated++;
+    else if (prov === 'user-authored') provenanceBreakdown.userAuthored++;
+    else provenanceBreakdown.autoExtracted++;
+
     const key = `${edge.type}:${otherClaim.id}`;
     if (seenEvidence.has(key)) continue;
     seenEvidence.add(key);
 
+    const directionLabel =
+      edge.source === otherClaim.id
+        ? `${otherDoc.authors} (${otherDoc.year}, p.${otherClaim.pageNumber}) -[:${edge.type}]-> ${anchor.document.authors} (${anchor.document.year}, p.${anchor.claim.pageNumber})`
+        : `${anchor.document.authors} (${anchor.document.year}, p.${anchor.claim.pageNumber}) -[:${edge.type}]-> ${otherDoc.authors} (${otherDoc.year}, p.${otherClaim.pageNumber})`;
+
     if (edge.type === 'CONTRADICTS') {
-      if (edge.target === anchorSide) {
+      if (edge.target === anchor.claim.id) {
         incomingRefutes++;
       } else {
         outgoingRefutes++;
@@ -560,6 +604,8 @@ export async function runClaimStressTest(hypothesis: string): Promise<StressTest
         claim: otherClaim,
         document: otherDoc,
         edge,
+        provenance: prov,
+        graphPath: directionLabel,
         similarity: anchor.score,
       });
     } else {
@@ -569,14 +615,33 @@ export async function runClaimStressTest(hypothesis: string): Promise<StressTest
         claim: otherClaim,
         document: otherDoc,
         edge,
+        provenance: prov,
+        graphPath: directionLabel,
         similarity: anchor.score,
       });
     }
   }
 
-  // Cascade impact: 1-hop/2-hop connected Claims & Documents linked to the contested neighborhood
+  // Collect indirect peer claims (top-ranked alternatives with no direct edge to anchor)
+  const linkedClaimIds = new Set<string>([
+    anchor.claim.id,
+    ...refutingEvidence.map((e) => e.claim.id),
+    ...supportingEvidence.map((e) => e.claim.id),
+  ]);
+  for (const peer of rankedClaims.slice(1)) {
+    if (linkedClaimIds.has(peer.claim.id) || peer.score < 0.25) continue;
+    indirectPeerEvidence.push({
+      relation: 'INDIRECT_PEER',
+      claim: peer.claim,
+      document: peer.document,
+      graphPath: `No direct edge to anchor · token/vector match ${(peer.score * 100).toFixed(0)}%`,
+      similarity: peer.score,
+    });
+  }
+
+  // Cascade impact: connected Claims & Documents linked inside the traversed Relate subgraph
   const cascadeMap = new Map<string, GraphNode>();
-  for (const nodeId of highlightedNodes) {
+  for (const nodeId of neighborhoodRes.traversedNodes) {
     if (nodeId === anchor.claim.id || nodeId === anchor.document.id) continue;
     const node = relateEngine.getNodeById(nodeId);
     if (node && (node.label === 'Claim' || node.label === 'Document')) {
@@ -584,51 +649,73 @@ export async function runClaimStressTest(hypothesis: string): Promise<StressTest
     }
   }
 
-  // Compute deterministic epistemic verdict & reliability score
-  let verdict: StressTestResult['verdict'] = 'SUPPORTED';
-  let reliabilityScore = 88;
+  // Transparent epistemic verdict classification
+  let verdict: StressTestResult['verdict'] = 'INSUFFICIENT_EVIDENCE';
+  let signalStrength = 50;
   let summary = '';
+  const reasoningSteps: string[] = [
+    `Matched anchor claim "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}] with ${(anchor.score * 100).toFixed(0)}% lexical/embedding similarity.`,
+    `Executed Relate Cypher 25 neighborhood traversal (${neighborhoodRes.executionTimeMs.toFixed(2)} ms): found ${incomingRefutes} incoming CONTRADICTS, ${outgoingRefutes} outgoing CONTRADICTS, and ${supportsCount} direct SUPPORTS edges.`,
+  ];
 
-  if (incomingRefutes > 0) {
+  if (incomingRefutes > 0 && supportsCount === 0 && outgoingRefutes === 0) {
     verdict = 'REFUTED';
-    reliabilityScore = Math.max(14, 34 - incomingRefutes * 8 + supportsCount * 6);
-    summary = `Anchor claim "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}] is directly contradicted by ${incomingRefutes} peer-reviewed claim(s) in Relate.`;
-  } else if (outgoingRefutes > 0) {
-    verdict = 'CONTESTED';
-    reliabilityScore = Math.min(82, 62 + supportsCount * 10);
-    summary = `Matches "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}], which actively refutes ${outgoingRefutes} prior literature claim(s) — active scientific dispute detected.`;
+    signalStrength = Math.max(10, 35 - incomingRefutes * 10);
+    summary = `Matched claim [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}] is directly targeted by ${incomingRefutes} incoming CONTRADICTS edge(s) with 0 supporting cross-paper edges.`;
+    reasoningSteps.push(
+      `Classified as REFUTED because incoming CONTRADICTS edges directly challenge the matched claim without corroborating support.`
+    );
+  } else if (incomingRefutes > 0 || outgoingRefutes > 0) {
+    verdict = 'CONTRADICTION';
+    signalStrength = Math.max(25, Math.min(75, 50 + supportsCount * 10 - incomingRefutes * 10));
+    summary = `Active scientific contradiction detected: ${incomingRefutes} incoming refutation(s), ${outgoingRefutes} outgoing challenge(s), and ${supportsCount} supporting edge(s) attached to [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}].`;
+    reasoningSteps.push(
+      `Classified as CONTRADICTION because the anchor claim participates in conflicting directional edges across papers.`
+    );
   } else if (supportsCount > 0) {
     verdict = 'SUPPORTED';
-    reliabilityScore = Math.min(96, 78 + supportsCount * 8);
-    summary = `Confirmed by "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}] with ${supportsCount} corroborating SUPPORTS link(s) and 0 contradictions.`;
+    signalStrength = Math.min(92, 68 + supportsCount * 8);
+    summary = `Corroborated by ${supportsCount} direct SUPPORTS edge(s) in Relate with 0 contradicting links attached to [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}].`;
+    reasoningSteps.push(
+      `Classified as SUPPORTED because explicit SUPPORTS edges reinforce the matched claim and 0 CONTRADICTS links were found.`
+    );
   } else {
-    verdict = 'CONTESTED';
-    reliabilityScore = 64;
-    summary = `Matches "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}], with no cross-paper corroboration or refutation edges yet.`;
+    verdict = 'INSUFFICIENT_EVIDENCE';
+    signalStrength = Math.round(Math.min(60, 35 + anchor.score * 25));
+    summary = `Matched "${anchor.claim.title}" [${anchor.document.authors}, ${anchor.document.year}, p.${anchor.claim.pageNumber}], but it has 0 direct SUPPORTS or CONTRADICTS links to other claims yet.`;
+    reasoningSteps.push(
+      `Classified as INSUFFICIENT EVIDENCE because no direct cross-paper SUPPORTS/CONTRADICTS edge targets or originates from this claim (${indirectPeerEvidence.length} indirect topic-adjacent peer(s) shown separately).`
+    );
   }
 
-  // Include anchor itself in supporting evidence when verdict is SUPPORTED for clarity
-  if (verdict === 'SUPPORTED') {
-    supportingEvidence.unshift({
-      relation: 'MATCHES',
-      claim: anchor.claim,
-      document: anchor.document,
-      similarity: anchor.score,
-    });
+  const provNotes: string[] = [];
+  if (provenanceBreakdown.curated > 0) provNotes.push(`${provenanceBreakdown.curated} curated seed`);
+  if (provenanceBreakdown.autoExtracted > 0) provNotes.push(`${provenanceBreakdown.autoExtracted} auto-extracted`);
+  if (provenanceBreakdown.userAuthored > 0) provNotes.push(`${provenanceBreakdown.userAuthored} user-authored`);
+  if (provNotes.length > 0) {
+    reasoningSteps.push(`Edge provenance mix: ${provNotes.join(', ')}.`);
   }
+
+  const signalNote =
+    `Heuristic graph signal (not a statistical probability): reflects anchor match (${(anchor.score * 100).toFixed(0)}%) and explicit Relate edge balance (+${supportsCount} SUPPORTS, -${incomingRefutes} incoming / ${outgoingRefutes} outgoing CONTRADICTS).`;
 
   return {
     hypothesis,
     verdict,
-    reliabilityScore,
+    signalStrength,
+    signalNote,
     summary,
+    reasoningSteps,
+    provenanceBreakdown,
     anchorClaim: {
       claim: anchor.claim,
       document: anchor.document,
+      chunkTitle: anchorChunk?.title,
       similarity: anchor.score,
     },
     refutingEvidence,
     supportingEvidence,
+    indirectPeerEvidence,
     cascadeImpactNodes: Array.from(cascadeMap.values()).slice(0, 6),
     cypherTrace: {
       query: neighborhoodRes.cypherUsed,

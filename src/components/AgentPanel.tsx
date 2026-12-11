@@ -59,6 +59,7 @@ interface AgentPanelProps {
     type: 'SUPPORTS' | 'CONTRADICTS';
     rationale: string;
   }) => Promise<void>;
+  onGraphMutated?: () => void;
 }
 
 const CYPHER_PRESETS = [
@@ -332,6 +333,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
   onAskAgentAboutNode,
   onAddClaim,
   onCreateClaimLink,
+  onGraphMutated,
 }) => {
   const [input, setInput] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
@@ -364,6 +366,10 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
     try {
       const res = await relateEngine.executeCypher(q);
       setCypherResult(res);
+      if (!res.error && /\b(CREATE|MERGE|SET|REMOVE|DELETE|DETACH)\b/i.test(q)) {
+        await relateEngine.refreshMirrorFromRelate();
+        onGraphMutated?.();
+      }
       if (res.traversedNodes.length > 0 || res.traversedEdges.length > 0) {
         onHighlightTrace(res.traversedNodes, res.traversedEdges);
       }

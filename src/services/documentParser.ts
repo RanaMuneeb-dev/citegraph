@@ -20,6 +20,8 @@ interface ExtractedPage {
   text: string;
 }
 
+export type IngestionStage = 'parsing' | 'chunking' | 'extracting' | 'writing';
+
 export interface IngestionResult {
   document: DocumentNode;
   addedNodes: GraphNode[];
@@ -274,11 +276,15 @@ ${existingContext}`;
   }
 }
 
-export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
+export async function ingestDocumentFile(
+  file: File,
+  onProgress?: (stage: IngestionStage, detail: string) => void
+): Promise<IngestionResult> {
   await relateEngine.initRelate();
 
   const lower = file.name.toLowerCase();
   const isPdf = lower.endsWith('.pdf');
+  onProgress?.('parsing', `Parsing ${isPdf ? 'PDF' : 'Markdown'} pages from "${file.name}"...`);
   const pages = isPdf ? await extractPdfPages(file) : await extractTextPages(file);
 
   if (pages.length === 0) {
@@ -310,6 +316,7 @@ export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
     pageCount: pages[pages.length - 1].pageNumber,
   };
 
+  onProgress?.('chunking', `Chunking ${pages.length} page(s) with page-number provenance...`);
   const chunks = splitIntoChunks(docId, meta.title, pages);
   const addedNodes: GraphNode[] = [docNode, ...chunks];
   const addedEdges: GraphEdge[] = chunks.map((chunk) => ({
@@ -317,6 +324,7 @@ export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
     type: 'HAS_CHUNK',
     source: docId,
     target: chunk.id,
+    provenance: 'auto-heuristic',
   }));
 
   const existingNodes = relateEngine.getAllNodes();
@@ -325,6 +333,12 @@ export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
   const existingDocs = existingNodes.filter((n): n is DocumentNode => n.label === 'Document');
 
   const apiKey = typeof localStorage !== 'undefined' ? localStorage.getItem(API_KEY_STORAGE) : null;
+  onProgress?.(
+    'extracting',
+    apiKey
+      ? `Extracting claims & links via Gemini 3.8 Flash across ${chunks.length} chunk(s)...`
+      : `Extracting claims, concepts & citations locally across ${chunks.length} chunk(s)...`
+  );
   const geminiExtracted = apiKey
     ? await extractWithGemini(apiKey, meta.title, chunks, existingClaims)
     : null;
@@ -395,7 +409,8 @@ export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
           type: cl.relationType,
           source: claimId,
           target: cl.relatedClaimId,
-          rationale: cl.rationale || `Extracted ${cl.relationType.toLowerCase()} relationship.`,
+          rationale: cl.rationale || `[Gemini] Extracted ${cl.relationType.toLowerCase()} relationship.`,
+          provenance: 'gemini-extracted',
         });
       }
     });
@@ -513,6 +528,7 @@ export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
             rationale: `Detected shared terms (${overlap.slice(0, 3).join(', ')}) with ${
               contradicts ? 'opposing' : 'aligned'
             } stance.`,
+            provenance: 'auto-heuristic',
           });
           break;
         }
@@ -531,10 +547,15 @@ export async function ingestDocumentFile(file: File): Promise<IngestionResult> {
         source: docId,
         target: existingDoc.id,
         rationale: `Text references ${existingDoc.authors} (${existingDoc.year}).`,
+        provenance: 'auto-heuristic',
       });
     }
   }
 
+  onProgress?.(
+    'writing',
+    `Persisting ${addedNodes.length} nodes & ${addedEdges.length} edges into Relate WASM...`
+  );
   await relateEngine.addNodesAndEdges(addedNodes, addedEdges);
 
   return {

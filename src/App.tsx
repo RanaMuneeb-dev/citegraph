@@ -8,7 +8,11 @@ import { GraphCanvas } from './components/GraphCanvas';
 import { RagBenchmarkView } from './components/RagBenchmarkView';
 import { StressTestView } from './components/StressTestView';
 import { TopBar, type WorkspaceView } from './components/TopBar';
-import { createSampleUploadPaperFile, ingestDocumentFile } from './services/documentParser';
+import {
+  createSampleUploadPaperFile,
+  ingestDocumentFile,
+  type IngestionStage,
+} from './services/documentParser';
 import { relateEngine } from './services/relateEngine';
 import {
   clearStoredApiKey,
@@ -63,10 +67,19 @@ export function App() {
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [isAgentBusy, setIsAgentBusy] = useState(false);
   const [isIngesting, setIsIngesting] = useState(false);
+  const [ingestionProgress, setIngestionProgress] = useState<{
+    stage: IngestionStage;
+    detail: string;
+  } | null>(null);
+  const [ingestionError, setIngestionError] = useState<string | null>(null);
   const [corpusVersion, setCorpusVersion] = useState(0);
   const [lastIngestedDoc, setLastIngestedDoc] = useState<{
     document: DocumentNode;
     claims: ClaimNode[];
+  } | null>(null);
+  const [externalClaimQuery, setExternalClaimQuery] = useState<{
+    text: string;
+    seq: number;
   } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
@@ -87,7 +100,7 @@ export function App() {
 
   useEffect(() => {
     if (!statusNotice) return;
-    const timer = window.setTimeout(() => setStatusNotice(null), 4000);
+    const timer = window.setTimeout(() => setStatusNotice(null), 6500);
     return () => window.clearTimeout(timer);
   }, [statusNotice]);
 
@@ -253,8 +266,15 @@ export function App() {
 
   const handleUploadDocument = async (file: File) => {
     setIsIngesting(true);
+    setIngestionError(null);
+    setIngestionProgress({
+      stage: 'parsing',
+      detail: `Reading "${file.name}" in browser...`,
+    });
     try {
-      const result = await ingestDocumentFile(file);
+      const result = await ingestDocumentFile(file, (stage, detail) => {
+        setIngestionProgress({ stage, detail });
+      });
       const extractedClaims = result.addedNodes.filter(
         (n): n is ClaimNode => n.label === 'Claim'
       );
@@ -265,14 +285,17 @@ export function App() {
       setHighlightedNodeIds(result.addedNodes.map((n) => n.id));
       setHighlightedEdgeIds(result.addedEdges.map((e) => e.id));
       requestFocusNode(result.document.id);
+      const modeLabel = result.usedGeminiExtraction ? 'Gemini 3.8' : 'Local NLP';
       showNotice(
-        `Indexed "${result.document.title}" (${result.addedNodes.length} nodes, ${result.addedEdges.length} edges).`
+        `Indexed "${result.document.title}" via ${modeLabel} (${extractedClaims.length} claims, ${result.addedEdges.length} edges).`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to parse document.';
+      setIngestionError(msg);
       showNotice(msg);
     } finally {
       setIsIngesting(false);
+      setIngestionProgress(null);
     }
   };
 
@@ -391,17 +414,30 @@ export function App() {
     [requestFocusNode]
   );
 
-  const handleFocusRelationFromMatrix = (edge: GraphEdge, nodeIds: string[]) => {
+  const handleFocusRelationFromMatrix = (edge: GraphEdge | null, nodeIds: string[]) => {
     setActiveView('graph');
     setHighlightedNodeIds(nodeIds);
-    setHighlightedEdgeIds([edge.id]);
-    handleSelectItem({
-      kind: 'edge',
-      edge,
-      sourceNode: relateEngine.getNodeById(edge.source),
-      targetNode: relateEngine.getNodeById(edge.target),
-    });
+    setHighlightedEdgeIds(edge ? [edge.id] : []);
+    if (edge) {
+      handleSelectItem({
+        kind: 'edge',
+        edge,
+        sourceNode: relateEngine.getNodeById(edge.source),
+        targetNode: relateEngine.getNodeById(edge.target),
+      });
+    } else if (nodeIds[1] ?? nodeIds[0]) {
+      const targetNode = relateEngine.getNodeById(nodeIds[1] ?? nodeIds[0]);
+      if (targetNode) {
+        handleSelectItem({ kind: 'node', node: targetNode });
+      }
+    }
     if (nodeIds[0]) requestFocusNode(nodeIds[0]);
+  };
+
+  const handleAuditClaimInStressTest = (claimStatement: string) => {
+    focusSeqRef.current += 1;
+    setExternalClaimQuery({ text: claimStatement, seq: focusSeqRef.current });
+    setActiveView('stress-test');
   };
 
   return (
@@ -471,11 +507,13 @@ export function App() {
           <RagBenchmarkView
             corpusVersion={corpusVersion}
             onFocusSubgraphOnGraph={handleFocusSubgraphOnGraph}
+            onResetCorpus={handleLoadSample}
           />
         ) : activeView === 'stress-test' ? (
           <StressTestView
             corpusVersion={corpusVersion}
             lastIngestedDoc={lastIngestedDoc}
+            externalClaimQuery={externalClaimQuery}
             onFocusSubgraphOnGraph={handleFocusSubgraphOnGraph}
           />
         ) : (
@@ -484,6 +522,7 @@ export function App() {
             edges={edges}
             stats={stats}
             onFocusRelationOnGraph={handleFocusRelationFromMatrix}
+            onAuditClaimInStressTest={handleAuditClaimInStressTest}
           />
         )}
 
@@ -517,6 +556,7 @@ export function App() {
             onAskAgentAboutNode={handleAskAgentAboutNode}
             onAddClaim={handleAddClaim}
             onCreateClaimLink={handleCreateClaimLink}
+            onGraphMutated={syncGraphState}
           />
         )}
 
@@ -540,6 +580,48 @@ export function App() {
                 Parses and indexes directly into Relate WASM in-browser
               </div>
             </div>
+          </div>
+        )}
+
+        {ingestionProgress && (
+          <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-40 rounded-lg border border-[#3B82F6]/40 bg-[#0F1117]/95 px-4 py-2.5 shadow-2xl min-w-[340px] max-w-[90vw]">
+            <div className="flex items-center justify-between gap-3 mb-1.5 font-mono text-[10.5px]">
+              <span className="text-[#93C5FD] uppercase font-semibold">
+                Ingestion · {ingestionProgress.stage}
+              </span>
+              <span className="text-[#71717A]">
+                {['parsing', 'chunking', 'extracting', 'writing'].indexOf(ingestionProgress.stage) + 1} / 4
+              </span>
+            </div>
+            <div className="text-[11.5px] text-[#E4E4E7]">{ingestionProgress.detail}</div>
+            <div className="mt-2 grid grid-cols-4 gap-1">
+              {(['parsing', 'chunking', 'extracting', 'writing'] as const).map((step, i) => {
+                const currentIdx = ['parsing', 'chunking', 'extracting', 'writing'].indexOf(
+                  ingestionProgress.stage
+                );
+                return (
+                  <div
+                    key={step}
+                    className={`h-1 rounded-full ${
+                      i <= currentIdx ? 'bg-[#3B82F6]' : 'bg-white/[0.1]'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {ingestionError && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 rounded-lg border border-[#EF4444]/40 bg-[#0F1117] px-4 py-2.5 shadow-2xl flex items-center gap-3 text-[11.5px] text-[#FECACA]">
+            <span>Ingestion failed: {ingestionError}</span>
+            <button
+              type="button"
+              onClick={() => setIngestionError(null)}
+              className="rounded border border-white/[0.14] px-2 py-0.5 text-[10.5px] text-[#FAFAFA] hover:bg-white/[0.06] cursor-pointer"
+            >
+              Dismiss
+            </button>
           </div>
         )}
 

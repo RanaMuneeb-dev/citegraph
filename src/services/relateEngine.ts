@@ -209,6 +209,7 @@ class RelateEngineService {
     for (const edge of edges) {
       const props: Record<string, unknown> = { id: edge.id };
       if (edge.rationale) props.rationale = edge.rationale;
+      if (edge.provenance) props.provenance = edge.provenance;
       if (typeof edge.weight === 'number') props.weight = edge.weight;
       await this.rawExecute(
         `MATCH (a {id: $src}), (b {id: $dst}) CREATE (a)-[r:${edge.type} $props]->(b)`,
@@ -256,7 +257,10 @@ class RelateEngineService {
       const type = String(row.relType ?? rel.type) as EdgeType;
       const id = String(rel.properties?.id ?? `edge-${rel.id}`);
       const rationale = rel.properties?.rationale ? String(rel.properties.rationale) : undefined;
-      loadedEdges.push({ id, type, source, target, rationale });
+      const provenance = rel.properties?.provenance
+        ? (String(rel.properties.provenance) as GraphEdge['provenance'])
+        : undefined;
+      loadedEdges.push({ id, type, source, target, rationale, provenance });
     }
 
     if (loadedNodes.length > 0) {
@@ -264,6 +268,14 @@ class RelateEngineService {
     } else {
       await this.seedGraphInRelate(SAMPLE_NODES, SAMPLE_EDGES);
     }
+  }
+
+  async refreshMirrorFromRelate(): Promise<GraphStats> {
+    await this.initRelate();
+    if (this.engineMode === 'relate-wasm' && this.worker) {
+      await this.syncMirrorFromRelate();
+    }
+    return this.getStats();
   }
 
   private async rawExecute(
@@ -772,6 +784,7 @@ RETURN d, hc, c, m, concept, a, cl, rel, oa, otherCl, otherChunk, ohc, otherDoc`
       if (this.engineMode === 'relate-wasm' && this.worker) {
         const props: Record<string, unknown> = { id: edge.id };
         if (edge.rationale) props.rationale = edge.rationale;
+        if (edge.provenance) props.provenance = edge.provenance;
         await this.rawExecute(
           `MATCH (a {id: $src}), (b {id: $dst}) CREATE (a)-[r:${edge.type} $props]->(b)`,
           { src: edge.source, dst: edge.target, props }
@@ -875,6 +888,7 @@ RETURN d, hc, c, m, concept, a, cl, rel, oa, otherCl, otherChunk, ohc, otherDoc`
       source: params.sourceClaimId,
       target: params.targetClaimId,
       rationale: params.rationale.trim() || `User-authored ${params.type} link.`,
+      provenance: 'user-authored',
     };
 
     await this.addNodesAndEdges([], [edge]);

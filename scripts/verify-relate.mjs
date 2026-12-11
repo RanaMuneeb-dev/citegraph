@@ -23,7 +23,7 @@ for (const node of mod.SAMPLE_NODES) {
 }
 
 for (const edge of mod.SAMPLE_EDGES) {
-  const props = { id: edge.id };
+  const props = { id: edge.id, provenance: edge.provenance ?? 'curated-seed' };
   if (edge.rationale) props.rationale = edge.rationale;
   const res = JSON.parse(
     db.execute(
@@ -42,6 +42,7 @@ const contraRes = JSON.parse(
 );
 assert.equal(contraRes.error, null);
 assert.equal(contraRes.rows.length, 3, 'Expected 3 cross-paper contradiction paths');
+assert.equal(contraRes.rows[0].r.properties.provenance, 'curated-seed');
 
 const hopRes = JSON.parse(
   db.execute(
